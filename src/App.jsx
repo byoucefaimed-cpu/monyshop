@@ -1,27 +1,42 @@
 
-import React, { useState } from 'react'
-
-const categories = ['الكل', 'رجال', 'نساء', 'أحذية', 'عطور']
-
-const products = [
-  { id: 1, name: 'قميص رجالي أنيق', category: 'رجال', price: 3500, emoji: '👔' },
-  { id: 2, name: 'فستان نسائي راقٍ', category: 'نساء', price: 5500, emoji: '👗' },
-  { id: 3, name: 'حذاء رياضي', category: 'أحذية', price: 6200, emoji: '👟' },
-  { id: 4, name: 'عطر فاخر', category: 'عطور', price: 4500, emoji: '🧴' },
-  { id: 5, name: 'سترة رجالية', category: 'رجال', price: 7000, emoji: '🧥' },
-  { id: 6, name: 'حقيبة نسائية', category: 'نساء', price: 4800, emoji: '👜' },
-]
+import React, { useEffect, useState } from 'react'
+import { supabase } from './supabase'
 
 export default function App() {
+  const [products, setProducts] = useState([])
+  const [categories, setCategories] = useState([])
   const [category, setCategory] = useState('الكل')
   const [cart, setCart] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function loadStore() {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
+
+      if (error) {
+        console.error('Products error:', error.message)
+      } else {
+        setProducts(data || [])
+        setCategories([...new Set((data || []).map(p => p.category))])
+      }
+
+      setLoading(false)
+    }
+
+    loadStore()
+  }, [])
 
   const filteredProducts = category === 'الكل'
     ? products
-    : products.filter(product => product.category === category)
+    : products.filter(p => p.category === category)
 
   function addToCart(product) {
     setCart(previous => [...previous, product])
+    alert('تمت إضافة المنتج إلى السلة')
   }
 
   return (
@@ -42,6 +57,13 @@ export default function App() {
         <section className="categories">
           <h2>تسوق حسب القسم</h2>
           <div className="category-list">
+            <button
+              className={category === 'الكل' ? 'active' : ''}
+              onClick={() => setCategory('الكل')}
+            >
+              الكل
+            </button>
+
             {categories.map(item => (
               <button
                 key={item}
@@ -56,21 +78,39 @@ export default function App() {
 
         <section className="products" id="products">
           <h2>منتجاتنا</h2>
-          <div className="product-grid">
-            {filteredProducts.map(product => (
-              <article className="product-card" key={product.id}>
-                <div className="product-image">{product.emoji}</div>
-                <div className="product-info">
-                  <span className="gold">{product.category}</span>
-                  <h3>{product.name}</h3>
-                  <p>{product.price.toLocaleString('fr-FR')} دج</p>
-                  <button onClick={() => addToCart(product)}>
-                    أضف إلى السلة
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
+
+          {loading ? (
+            <p>جاري تحميل المنتجات...</p>
+          ) : filteredProducts.length === 0 ? (
+            <p>لا توجد منتجات حالياً.</p>
+          ) : (
+            <div className="product-grid">
+              {filteredProducts.map(product => (
+                <article className="product-card" key={product.id}>
+                  {product.image_url ? (
+                    <img
+                      src={product.image_url}
+                      alt={product.name}
+                      className="product-image"
+                    />
+                  ) : (
+                    <div className="product-image">🛍️</div>
+                  )}
+
+                  <div className="product-info">
+                    <span className="gold">{product.category}</span>
+                    <h3>{product.name}</h3>
+                    <p>
+                      {Number(product.price).toLocaleString('fr-FR')} دج
+                    </p>
+                    <button onClick={() => addToCart(product)}>
+                      أضف إلى السلة
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       </main>
 
