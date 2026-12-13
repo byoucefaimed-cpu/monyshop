@@ -51,6 +51,14 @@ export default function App() {
   const [address, setAddress] = useState('')
   const [orderBusy, setOrderBusy] = useState(false)
 
+  // لوحة الإدارة
+  const ADMIN_EMAIL = 'b.youcefaimed@gmail.com'
+  const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+  const [showAdmin, setShowAdmin] = useState(false)
+  const [adminOrders, setAdminOrders] = useState([])
+  const [adminBusy, setAdminBusy] = useState(false)
+  const [adminError, setAdminError] = useState('')
+
   useEffect(() => {
     async function loadStore() {
       const { data, error } = await supabase
@@ -101,9 +109,9 @@ export default function App() {
 
   useEffect(() => {
     document.body.style.overflow =
-      showCart || showLogin || showCheckout ? 'hidden' : ''
+      showCart || showLogin || showCheckout || showAdmin ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
-  }, [showCart, showLogin, showCheckout])
+  }, [showCart, showLogin, showCheckout, showAdmin])
 
   const filteredProducts = category === 'الكل'
     ? products
@@ -218,6 +226,73 @@ export default function App() {
     }
   }
 
+  async function loadAdminOrders() {
+    if (!isAdmin) {
+      setAdminError('ليس لديك صلاحية الدخول إلى لوحة الإدارة.')
+      return
+    }
+
+    setAdminBusy(true)
+    setAdminError('')
+
+    try {
+      const { data: orders, error: ordersError } = await supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false })
+
+      if (ordersError) throw ordersError
+
+      const orderIds = (orders || []).map(order => order.id)
+      let items = []
+
+      if (orderIds.length > 0) {
+        const { data: orderItems, error: itemsError } = await supabase
+          .from('order_items')
+          .select('*')
+          .in('order_id', orderIds)
+
+        if (itemsError) throw itemsError
+        items = orderItems || []
+      }
+
+      const ordersWithItems = (orders || []).map(order => ({
+        ...order,
+        items: items.filter(item => item.order_id === order.id)
+      }))
+
+      setAdminOrders(ordersWithItems)
+    } catch (error) {
+      console.error('Admin orders error:', error)
+      setAdminError(error.message || 'تعذر تحميل الطلبات.')
+    } finally {
+      setAdminBusy(false)
+    }
+  }
+
+  async function changeOrderStatus(orderId, newStatus) {
+    if (!isAdmin) {
+      alert('ليس لديك صلاحية تغيير حالة الطلب.')
+      return
+    }
+
+    const { data, error } = await supabase
+      .from('orders')
+      .update({ status: newStatus })
+      .eq('id', orderId)
+      .select()
+      .single()
+
+    if (error) {
+      alert('تعذر تحديث حالة الطلب: ' + error.message)
+      return
+    }
+
+    setAdminOrders(previous => previous.map(order =>
+      order.id === orderId ? { ...order, status: data.status } : order
+    ))
+  }
+
   async function signOut() {
     const { error } = await supabase.auth.signOut()
     if (error) {
@@ -310,9 +385,22 @@ export default function App() {
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {user ? (
-            <button style={buttonStyle} onClick={signOut}>
-              تسجيل الخروج
-            </button>
+            <>
+              {isAdmin && (
+                <button
+                  style={buttonStyle}
+                  onClick={() => {
+                    setShowAdmin(true)
+                    loadAdminOrders()
+                  }}
+                >
+                  لوحة الإدارة
+                </button>
+              )}
+              <button style={buttonStyle} onClick={signOut}>
+                تسجيل الخروج
+              </button>
+            </>
           ) : (
             <button
               style={buttonStyle}
@@ -550,6 +638,92 @@ export default function App() {
         </div>
       )}
 
+      {/* لوحة إدارة الطلبات - تظهر للمدير فقط */}
+      {showAdmin && isAdmin && (
+        <div style={adminOverlayStyle} dir="rtl">
+          <div style={adminPanelStyle}>
+            <div style={{ ...topStyle, gap: '12px', flexWrap: 'wrap' }}>
+              <div>
+                <h2 style={{ color: '#c9a44c', margin: '0 0 6px' }}>
+                  لوحة إدارة MONYSHOP
+                </h2>
+                <small style={{ color: '#bbb' }}>إدارة ومتابعة طلبات الزبائن</small>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button style={buttonStyle} onClick={loadAdminOrders}>
+                  تحديث الطلبات
+                </button>
+                <button
+                  style={{ ...buttonStyle, background: '#444', color: '#fff' }}
+                  onClick={() => setShowAdmin(false)}
+                >
+                  إغلاق
+                </button>
+              </div>
+            </div>
+
+            {adminBusy && <p style={{ textAlign: 'center' }}>جاري تحميل الطلبات...</p>}
+            {adminError && <p style={{ color: '#ff7777' }}>{adminError}</p>}
+
+            {!adminBusy && !adminError && adminOrders.length === 0 && (
+              <p style={{ textAlign: 'center', marginTop: '35px' }}>
+                لا توجد طلبات حتى الآن.
+              </p>
+            )}
+
+            <div style={{ display: 'grid', gap: '16px', marginTop: '18px' }}>
+              {adminOrders.map(order => (
+                <article key={order.id} style={adminOrderCardStyle}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                    <strong style={{ color: '#c9a44c' }}>
+                      الطلب: {order.id}
+                    </strong>
+                    <strong>{Number(order.total || 0).toLocaleString('fr-FR')} دج</strong>
+                  </div>
+
+                  <p><strong>الزبون:</strong> {order.customer_name}</p>
+                  <p><strong>الهاتف:</strong> <a href={`tel:${order.phone}`} style={{ color: '#c9a44c' }}>{order.phone}</a></p>
+                  <p><strong>العنوان:</strong> {order.address}</p>
+                  <p><strong>تاريخ الطلب:</strong> {order.created_at ? new Date(order.created_at).toLocaleString('fr-FR') : '—'}</p>
+
+                  <div style={{ borderTop: '1px solid #444', paddingTop: '10px', marginTop: '10px' }}>
+                    <strong style={{ color: '#c9a44c' }}>المنتجات:</strong>
+                    {order.items.length === 0 ? (
+                      <p>لا توجد تفاصيل للمنتجات في هذا الطلب.</p>
+                    ) : (
+                      order.items.map(item => (
+                        <div key={item.id} style={{ padding: '8px 0', borderBottom: '1px solid #333' }}>
+                          <div>{item.product_name} × {item.quantity}</div>
+                          <small style={{ color: '#bbb' }}>
+                            {item.selected_size ? `المقاس: ${item.selected_size} ` : ''}
+                            {item.selected_color ? `| اللون: ${item.selected_color} ` : ''}
+                            | سعر الوحدة: {Number(item.unit_price).toLocaleString('fr-FR')} دج
+                          </small>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '14px' }}>
+                    <label htmlFor={`status-${order.id}`}>حالة الطلب:</label>
+                    <select
+                      id={`status-${order.id}`}
+                      value={order.status}
+                      onChange={e => changeOrderStatus(order.id, e.target.value)}
+                      style={adminSelectStyle}
+                    >
+                      {['جديد', 'قيد التحضير', 'تم الشحن', 'مكتمل', 'ملغى'].map(status => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
+                    </select>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* نموذج معلومات الزبون */}
       {showCheckout && (
         <div onClick={() => setShowCheckout(false)} style={centerOverlayStyle}>
@@ -677,4 +851,44 @@ const topStyle = {
   alignItems: 'center',
   borderBottom: '1px solid #444',
   paddingBottom: '12px'
+}
+
+const adminOverlayStyle = {
+  position: 'fixed',
+  inset: 0,
+  zIndex: 200000,
+  background: 'rgba(0,0,0,0.94)',
+  overflowY: 'auto',
+  padding: '18px',
+  boxSizing: 'border-box'
+}
+
+const adminPanelStyle = {
+  width: 'min(900px, 100%)',
+  margin: '0 auto',
+  minHeight: '100%',
+  background: '#151515',
+  color: '#fff',
+  padding: '22px',
+  border: '1px solid #c9a44c',
+  borderRadius: '12px',
+  boxSizing: 'border-box'
+}
+
+const adminOrderCardStyle = {
+  background: '#202020',
+  border: '1px solid #444',
+  borderRadius: '10px',
+  padding: '16px',
+  overflowWrap: 'anywhere'
+}
+
+const adminSelectStyle = {
+  minWidth: '170px',
+  padding: '10px',
+  borderRadius: '7px',
+  border: '1px solid #c9a44c',
+  background: '#222',
+  color: '#fff',
+  fontSize: '15px'
 }
