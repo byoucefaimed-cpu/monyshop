@@ -505,3 +505,11 @@ footer .logo-image {
     height: 55px;
   }
 }
+.hero {
+  background:
+    linear-gradient(
+      rgba(0, 0, 0, 0.35),
+      rgba(0, 0, 0, 0.55)
+    ),
+    url('/images/background.png') center / cover no-repeat;
+}
