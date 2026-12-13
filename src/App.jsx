@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 
-// تحويل المقاسات والألوان إلى قوائم
 function getOptions(value) {
   if (!value) return []
 
@@ -16,7 +15,7 @@ function getOptions(value) {
       return value
         .replace(/^\{|\}$/g, '')
         .split(',')
-        .map(item => item.trim().replace(/^"|"$/g, ''))
+        .map(x => x.trim().replace(/^"|"$/g, ''))
         .filter(Boolean)
     }
   }
@@ -28,7 +27,6 @@ export default function App() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [category, setCategory] = useState('الكل')
-  const [selectedOptions, setSelectedOptions] = useState({})
   const [cart, setCart] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('monyshop_cart') || '[]')
@@ -36,10 +34,10 @@ export default function App() {
       return []
     }
   })
+  const [selectedOptions, setSelectedOptions] = useState({})
   const [showCart, setShowCart] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  // تحميل المنتجات من Supabase
   useEffect(() => {
     async function loadStore() {
       const { data, error } = await supabase
@@ -63,10 +61,17 @@ export default function App() {
     loadStore()
   }, [])
 
-  // حفظ السلة تلقائياً
   useEffect(() => {
     localStorage.setItem('monyshop_cart', JSON.stringify(cart))
   }, [cart])
+
+  useEffect(() => {
+    document.body.style.overflow = showCart ? 'hidden' : ''
+
+    return () => {
+      document.body.style.overflow = ''
+    }
+  }, [showCart])
 
   const filteredProducts = category === 'الكل'
     ? products
@@ -78,30 +83,29 @@ export default function App() {
   )
 
   const cartTotal = cart.reduce(
-    (total, item) => total + Number(item.product.price) * item.quantity,
+    (total, item) =>
+      total + Number(item.product.price || 0) * item.quantity,
     0
   )
 
-  function updateOption(productId, field, value) {
+  function updateOption(id, field, value) {
     setSelectedOptions(previous => ({
       ...previous,
-      [productId]: {
-        ...previous[productId],
+      [id]: {
+        ...previous[id],
         [field]: value
       }
     }))
   }
 
-  // إضافة منتج إلى السلة
   function addToCart(product) {
     const sizes = getOptions(product.sizes)
     const colors = getOptions(product.colors)
     const options = selectedOptions[product.id] || {}
 
-    const selectedSize = options.size || sizes[0] || ''
-    const selectedColor = options.color || colors[0] || ''
-
-    const key = `${product.id}-${selectedSize}-${selectedColor}`
+    const size = options.size || sizes[0] || ''
+    const color = options.color || colors[0] || ''
+    const key = `${product.id}-${size}-${color}`
 
     setCart(previous => {
       const existing = previous.find(item => item.key === key)
@@ -119,14 +123,14 @@ export default function App() {
         {
           key,
           product,
-          selectedSize,
-          selectedColor,
+          selectedSize: size,
+          selectedColor: color,
           quantity: 1
         }
       ]
     })
 
-    alert('تمت إضافة المنتج إلى السلة')
+    setShowCart(true)
   }
 
   function changeQuantity(key, amount) {
@@ -145,8 +149,14 @@ export default function App() {
     setCart(previous => previous.filter(item => item.key !== key))
   }
 
-  function clearCart() {
-    setCart([])
+  const buttonStyle = {
+    background: '#c9a44c',
+    color: '#111',
+    border: 'none',
+    padding: '10px 16px',
+    borderRadius: '7px',
+    cursor: 'pointer',
+    fontWeight: 'bold'
   }
 
   return (
@@ -158,15 +168,16 @@ export default function App() {
         </div>
 
         <button
+          type="button"
           className="cart"
-          onClick={() => setShowCart(!showCart)}
+          onClick={() => setShowCart(true)}
+          style={{ cursor: 'pointer' }}
         >
           🛒 السلة ({cartCount})
         </button>
       </header>
 
       <main>
-
         <section className="hero">
           <p className="gold">WELCOME TO MONYSHOP</p>
           <h1>أناقتك تبدأ من هنا</h1>
@@ -208,7 +219,6 @@ export default function App() {
             <p>لا توجد منتجات حالياً.</p>
           ) : (
             <div className="product-grid">
-
               {filteredProducts.map(product => {
                 const sizes = getOptions(product.sizes)
                 const colors = getOptions(product.colors)
@@ -216,7 +226,6 @@ export default function App() {
 
                 return (
                   <article className="product-card" key={product.id}>
-
                     {product.image_url ? (
                       <img
                         src={product.image_url}
@@ -228,11 +237,7 @@ export default function App() {
                     )}
 
                     <div className="product-info">
-
-                      <span className="gold">
-                        {product.category}
-                      </span>
-
+                      <span className="gold">{product.category}</span>
                       <h3>{product.name}</h3>
 
                       <p>
@@ -241,7 +246,7 @@ export default function App() {
 
                       {sizes.length > 0 && (
                         <div className="product-option">
-                          <label>اختر المقاس:</label>
+                          <label>المقاس:</label>
                           <select
                             value={options.size || sizes[0]}
                             onChange={e =>
@@ -259,7 +264,7 @@ export default function App() {
 
                       {colors.length > 0 && (
                         <div className="product-option">
-                          <label>اختر اللون:</label>
+                          <label>اللون:</label>
                           <select
                             value={options.color || colors[0]}
                             onChange={e =>
@@ -275,100 +280,171 @@ export default function App() {
                         </div>
                       )}
 
-                      <button onClick={() => addToCart(product)}>
+                      <button
+                        type="button"
+                        onClick={() => addToCart(product)}
+                      >
                         أضف إلى السلة
                       </button>
-
                     </div>
                   </article>
                 )
               })}
-
             </div>
           )}
         </section>
+      </main>
 
-        {showCart && (
-          <section className="products cart-section">
+      {/* نافذة السلة */}
+      {showCart && (
+        <div
+          onClick={() => setShowCart(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.75)',
+            zIndex: 99999,
+            display: 'flex',
+            justifyContent: 'flex-start'
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            dir="rtl"
+            style={{
+              width: 'min(420px, 100%)',
+              height: '100%',
+              overflowY: 'auto',
+              background: '#151515',
+              color: '#fff',
+              padding: '22px',
+              boxSizing: 'border-box',
+              boxShadow: '0 0 25px rgba(0,0,0,0.5)'
+            }}
+          >
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '1px solid #444',
+              paddingBottom: '15px'
+            }}>
+              <h2 style={{ color: '#c9a44c' }}>
+                🛒 سلة المشتريات
+              </h2>
 
-            <h2>🛒 سلة المشتريات</h2>
+              <button
+                type="button"
+                onClick={() => setShowCart(false)}
+                style={buttonStyle}
+              >
+                ✕ إغلاق
+              </button>
+            </div>
 
             {cart.length === 0 ? (
-              <p>السلة فارغة حالياً.</p>
+              <p style={{ textAlign: 'center', marginTop: '40px' }}>
+                السلة فارغة حالياً
+              </p>
             ) : (
               <>
                 {cart.map(item => (
-                  <article className="product-card" key={item.key}>
+                  <div
+                    key={item.key}
+                    style={{
+                      borderBottom: '1px solid #444',
+                      padding: '18px 0'
+                    }}
+                  >
+                    <h3>{item.product.name}</h3>
 
-                    <div className="product-info">
-                      <h3>{item.product.name}</h3>
+                    <p>
+                      السعر: {Number(item.product.price).toLocaleString('fr-FR')} دج
+                    </p>
 
-                      <p>
-                        السعر: {Number(item.product.price).toLocaleString('fr-FR')} دج
-                      </p>
+                    {item.selectedSize && (
+                      <p>المقاس: {item.selectedSize}</p>
+                    )}
 
-                      {item.selectedSize && (
-                        <p>المقاس: {item.selectedSize}</p>
-                      )}
+                    {item.selectedColor && (
+                      <p>اللون: {item.selectedColor}</p>
+                    )}
 
-                      {item.selectedColor && (
-                        <p>اللون: {item.selectedColor}</p>
-                      )}
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '12px',
+                      flexWrap: 'wrap'
+                    }}>
+                      <button
+                        type="button"
+                        style={buttonStyle}
+                        onClick={() => changeQuantity(item.key, -1)}
+                      >
+                        -
+                      </button>
 
-                      <div className="cart-actions">
-                        <button
-                          onClick={() => changeQuantity(item.key, -1)}
-                        >
-                          -
-                        </button>
+                      <strong>{item.quantity}</strong>
 
-                        <strong>{item.quantity}</strong>
+                      <button
+                        type="button"
+                        style={buttonStyle}
+                        onClick={() => changeQuantity(item.key, 1)}
+                      >
+                        +
+                      </button>
 
-                        <button
-                          onClick={() => changeQuantity(item.key, 1)}
-                        >
-                          +
-                        </button>
-
-                        <button
-                          onClick={() => removeFromCart(item.key)}
-                        >
-                          حذف
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.key)}
+                        style={{
+                          ...buttonStyle,
+                          background: '#a83232',
+                          color: '#fff'
+                        }}
+                      >
+                        حذف
+                      </button>
                     </div>
 
-                  </article>
+                    <p style={{ color: '#c9a44c' }}>
+                      المجموع: {(Number(item.product.price) * item.quantity).toLocaleString('fr-FR')} دج
+                    </p>
+                  </div>
                 ))}
 
-                <h3>
-                  المجموع:
-                  {' '}
-                  {cartTotal.toLocaleString('fr-FR')} دج
-                </h3>
+                <h2 style={{ color: '#c9a44c' }}>
+                  الإجمالي: {cartTotal.toLocaleString('fr-FR')} دج
+                </h2>
 
-                <button onClick={clearCart}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm('هل تريد إفراغ السلة؟')) {
+                      setCart([])
+                    }
+                  }}
+                  style={{
+                    ...buttonStyle,
+                    background: '#a83232',
+                    color: '#fff',
+                    width: '100%',
+                    marginTop: '15px'
+                  }}
+                >
                   إفراغ السلة
                 </button>
               </>
             )}
-
-            <button onClick={() => setShowCart(false)}>
-              إغلاق السلة
-            </button>
-
-          </section>
-        )}
-
-      </main>
+          </div>
+        </div>
+      )}
 
       <footer>
         <div className="logo">
           MONY<span>SHOP</span>
         </div>
-
         <p>كل الأناقة في مكان واحد</p>
-
         <small>© 2026 MONYSHOP - جميع الحقوق محفوظة</small>
       </footer>
 
