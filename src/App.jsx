@@ -1,4 +1,5 @@
 
+
 import React, { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 
@@ -264,38 +265,23 @@ export default function App() {
     setOrderBusy(true)
 
     try {
-      // إنشاء الطلب الرئيسي
-      const { data: order, error: orderError } = await supabase
-        .from('orders')
-        .insert({
-          user_id: user.id,
-          customer_name: customerName.trim(),
-          phone: phone.trim(),
-          address: address.trim(),
-          total: cartTotal,
-          status: 'جديد'
-        })
-        .select()
-        .single()
+      // إرسال الطلب إلى Supabase؛ يتم التحقق من الأسعار والمخزون داخل قاعدة البيانات.
+      const { data, error } = await supabase.rpc('monyshop_create_order', {
+        p_customer_name: customerName.trim(),
+        p_phone: phone.trim(),
+        p_address: address.trim(),
+        p_items: cart.map(item => ({
+          product_id: item.product.id,
+          quantity: item.quantity,
+          selected_size: item.selectedSize || null,
+          selected_color: item.selectedColor || null
+        }))
+      })
 
-      if (orderError) throw orderError
-
-      // إضافة المنتجات إلى الطلب
-      const orderItems = cart.map(item => ({
-        order_id: order.id,
-        product_id: item.product.id,
-        product_name: item.product.name,
-        unit_price: Number(item.product.price),
-        quantity: item.quantity,
-        selected_size: item.selectedSize || null,
-        selected_color: item.selectedColor || null
-      }))
-
-      const { error: itemsError } = await supabase
-        .from('order_items')
-        .insert(orderItems)
-
-      if (itemsError) throw itemsError
+      if (error) throw error
+      if (!data?.success || !data?.order_id) {
+        throw new Error('لم يتم تأكيد الطلب من قاعدة البيانات.')
+      }
 
       setCart([])
       setCustomerName('')
@@ -304,11 +290,13 @@ export default function App() {
       setShowCheckout(false)
       setShowCart(false)
 
-      alert('تم إرسال طلبك بنجاح! رقم الطلب: ' + order.id)
-
+      alert(
+        'تم إرسال طلبك بنجاح! رقم الطلب: ' + data.order_id +
+        '\nالإجمالي المؤكد: ' + Number(data.total).toLocaleString('fr-FR') + ' دج'
+      )
     } catch (error) {
       console.error('Order error:', error)
-      alert('لم نتمكن من حفظ الطلب: ' + error.message)
+      alert('لم نتمكن من حفظ الطلب: ' + (error.message || 'حدث خطأ غير معروف'))
     } finally {
       setOrderBusy(false)
     }
@@ -508,7 +496,7 @@ export default function App() {
                 ))}
 
                 <h2 style={{ color: '#c9a44c' }}>
-                  الإجمالي: {cartTotal.toLocaleString('fr-FR')} دج
+                  الإجمالي التقريبي: {cartTotal.toLocaleString('fr-FR')} دج
                 </h2>
 
                 <button
@@ -603,7 +591,7 @@ export default function App() {
             />
 
             <h3 style={{ color: '#c9a44c' }}>
-              المبلغ الإجمالي: {cartTotal.toLocaleString('fr-FR')} دج
+              المبلغ الإجمالي التقريبي: {cartTotal.toLocaleString('fr-FR')} دج
             </h3>
 
             <button
