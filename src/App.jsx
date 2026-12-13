@@ -11,14 +11,12 @@ function getOptions(value) {
       const parsed = JSON.parse(value)
       if (Array.isArray(parsed)) return parsed
     } catch {
-      return value
-        .replace(/^\{|\}$/g, '')
+      return value.replace(/^\{|\}$/g, '')
         .split(',')
         .map(x => x.trim().replace(/^"|"$/g, ''))
         .filter(Boolean)
     }
   }
-
   return []
 }
 
@@ -26,7 +24,6 @@ export default function App() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [category, setCategory] = useState('الكل')
-
   const [cart, setCart] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('monyshop_cart') || '[]')
@@ -37,17 +34,21 @@ export default function App() {
 
   const [selectedOptions, setSelectedOptions] = useState({})
   const [showCart, setShowCart] = useState(false)
+  const [showLogin, setShowLogin] = useState(false)
+  const [showCheckout, setShowCheckout] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  // تسجيل الدخول
   const [user, setUser] = useState(null)
-  const [showLogin, setShowLogin] = useState(false)
   const [email, setEmail] = useState('')
-  const [token, setToken] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
   const [authBusy, setAuthBusy] = useState(false)
-  const [authError, setAuthError] = useState('')
   const [authMessage, setAuthMessage] = useState('')
+  const [authError, setAuthError] = useState('')
+  const [pendingCheckout, setPendingCheckout] = useState(false)
+
+  const [customerName, setCustomerName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [address, setAddress] = useState('')
+  const [orderBusy, setOrderBusy] = useState(false)
 
   useEffect(() => {
     async function loadStore() {
@@ -58,34 +59,40 @@ export default function App() {
         .order('created_at', { ascending: false })
 
       if (error) {
-        console.error('Products error:', error.message)
+        console.error(error.message)
       } else {
         setProducts(data || [])
         setCategories([
           ...new Set((data || []).map(p => p.category).filter(Boolean))
         ])
       }
-
       setLoading(false)
     }
-
     loadStore()
   }, [])
 
-  // متابعة حالة تسجيل الدخول
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user || null)
     })
 
-    const {
-      data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user || null)
-    })
+    const { data: { subscription } } =
+      supabase.auth.onAuthStateChange((event, session) => {
+        setUser(session?.user || null)
+
+        if (event === 'SIGNED_IN' && session?.user) {
+          setShowLogin(false)
+          setAuthMessage('')
+          if (pendingCheckout) {
+            setPendingCheckout(false)
+            setShowCart(true)
+            setShowCheckout(true)
+          }
+        }
+      })
 
     return () => subscription.unsubscribe()
-  }, [])
+  }, [pendingCheckout])
 
   useEffect(() => {
     localStorage.setItem('monyshop_cart', JSON.stringify(cart))
@@ -93,35 +100,49 @@ export default function App() {
 
   useEffect(() => {
     document.body.style.overflow =
-      showCart || showLogin ? 'hidden' : ''
-
-    return () => {
-      document.body.style.overflow = ''
-    }
-  }, [showCart, showLogin])
+      showCart || showLogin || showCheckout ? 'hidden' : ''
+    return () => { document.body.style.overflow = '' }
+  }, [showCart, showLogin, showCheckout])
 
   const filteredProducts = category === 'الكل'
     ? products
     : products.filter(p => p.category === category)
 
   const cartCount = cart.reduce(
-    (total, item) => total + item.quantity,
-    0
+    (sum, item) => sum + item.quantity, 0
   )
 
   const cartTotal = cart.reduce(
-    (total, item) =>
-      total + Number(item.product.price || 0) * item.quantity,
-    0
+    (sum, item) =>
+      sum + Number(item.product.price || 0) * item.quantity, 0
   )
+
+  const buttonStyle = {
+    background: '#c9a44c',
+    color: '#111',
+    border: 'none',
+    padding: '11px 16px',
+    borderRadius: '7px',
+    cursor: 'pointer',
+    fontWeight: 'bold'
+  }
+
+  const inputStyle = {
+    width: '100%',
+    padding: '13px',
+    margin: '9px 0 15px',
+    borderRadius: '7px',
+    border: '1px solid #777',
+    background: '#222',
+    color: '#fff',
+    boxSizing: 'border-box',
+    fontSize: '16px'
+  }
 
   function updateOption(id, field, value) {
     setSelectedOptions(previous => ({
       ...previous,
-      [id]: {
-        ...previous[id],
-        [field]: value
-      }
+      [id]: { ...previous[id], [field]: value }
     }))
   }
 
@@ -129,7 +150,6 @@ export default function App() {
     const sizes = getOptions(product.sizes)
     const colors = getOptions(product.colors)
     const options = selectedOptions[product.id] || {}
-
     const size = options.size || sizes[0] || ''
     const color = options.color || colors[0] || ''
     const key = `${product.id}-${size}-${color}`
@@ -145,30 +165,24 @@ export default function App() {
         )
       }
 
-      return [
-        ...previous,
-        {
-          key,
-          product,
-          selectedSize: size,
-          selectedColor: color,
-          quantity: 1
-        }
-      ]
+      return [...previous, {
+        key,
+        product,
+        selectedSize: size,
+        selectedColor: color,
+        quantity: 1
+      }]
     })
-
     setShowCart(true)
   }
 
   function changeQuantity(key, amount) {
-    setCart(previous =>
-      previous
-        .map(item =>
-          item.key === key
-            ? { ...item, quantity: item.quantity + amount }
-            : item
-        )
-        .filter(item => item.quantity > 0)
+    setCart(previous => previous
+      .map(item => item.key === key
+        ? { ...item, quantity: item.quantity + amount }
+        : item
+      )
+      .filter(item => item.quantity > 0)
     )
   }
 
@@ -176,144 +190,151 @@ export default function App() {
     setCart(previous => previous.filter(item => item.key !== key))
   }
 
-  // إرسال رمز التحقق إلى البريد
-  async function sendOtp() {
+  async function sendLoginLink() {
     setAuthError('')
     setAuthMessage('')
 
     const cleanEmail = email.trim().toLowerCase()
-
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      setAuthError('يرجى إدخال بريد إلكتروني صحيح.')
+      setAuthError('أدخل بريداً إلكترونياً صحيحاً.')
       return
     }
 
     setAuthBusy(true)
-
     const { error } = await supabase.auth.signInWithOtp({
       email: cleanEmail,
       options: {
+        emailRedirectTo: window.location.origin,
         shouldCreateUser: true
       }
     })
-
     setAuthBusy(false)
 
     if (error) {
       setAuthError(error.message)
-      return
+    } else {
+      setAuthMessage('أرسلنا رابط الدخول إلى بريدك. افتح الرسالة واضغط على الرابط.')
     }
-
-    setEmail(cleanEmail)
-    setOtpSent(true)
-    setAuthMessage('تم إرسال رمز التحقق إلى بريدك الإلكتروني.')
-  }
-
-  // التحقق من الرمز
-  async function verifyOtp() {
-    setAuthError('')
-    setAuthMessage('')
-
-    if (!token.trim()) {
-      setAuthError('يرجى إدخال رمز التحقق.')
-      return
-    }
-
-    setAuthBusy(true)
-
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: email.trim().toLowerCase(),
-      token: token.trim(),
-      type: 'email'
-    })
-
-    setAuthBusy(false)
-
-    if (error) {
-      setAuthError(error.message)
-      return
-    }
-
-    setUser(data.user)
-    setShowLogin(false)
-    setOtpSent(false)
-    setToken('')
-    setAuthMessage('')
-    alert('تم تسجيل الدخول بنجاح!')
   }
 
   async function signOut() {
     const { error } = await supabase.auth.signOut()
-
     if (error) {
       alert(error.message)
+    } else {
+      setUser(null)
+      alert('تم تسجيل الخروج.')
+    }
+  }
+
+  function startCheckout() {
+    if (cart.length === 0) {
+      alert('السلة فارغة.')
       return
     }
 
-    setUser(null)
-    alert('تم تسجيل الخروج.')
+    if (!user) {
+      setPendingCheckout(true)
+      setShowLogin(true)
+      setShowCart(false)
+      return
+    }
+
+    setShowCheckout(true)
   }
 
-  const buttonStyle = {
-    background: '#c9a44c',
-    color: '#111',
-    border: 'none',
-    padding: '10px 16px',
-    borderRadius: '7px',
-    cursor: 'pointer',
-    fontWeight: 'bold'
-  }
+  async function submitOrder(e) {
+    e.preventDefault()
 
-  const inputStyle = {
-    width: '100%',
-    padding: '13px',
-    margin: '10px 0',
-    borderRadius: '7px',
-    border: '1px solid #777',
-    background: '#222',
-    color: '#fff',
-    boxSizing: 'border-box',
-    fontSize: '16px'
+    if (!user) {
+      alert('يرجى تسجيل الدخول أولاً.')
+      return
+    }
+
+    if (cart.length === 0) {
+      alert('السلة فارغة.')
+      return
+    }
+
+    if (!customerName.trim() || !phone.trim() || !address.trim()) {
+      alert('يرجى ملء جميع المعلومات.')
+      return
+    }
+
+    setOrderBusy(true)
+
+    try {
+      // إنشاء الطلب الرئيسي
+      const { data: order, error: orderError } = await supabase
+        .from('orders')
+        .insert({
+          user_id: user.id,
+          customer_name: customerName.trim(),
+          phone: phone.trim(),
+          address: address.trim(),
+          total: cartTotal,
+          status: 'جديد'
+        })
+        .select()
+        .single()
+
+      if (orderError) throw orderError
+
+      // إضافة المنتجات إلى الطلب
+      const orderItems = cart.map(item => ({
+        order_id: order.id,
+        product_id: item.product.id,
+        product_name: item.product.name,
+        unit_price: Number(item.product.price),
+        quantity: item.quantity,
+        selected_size: item.selectedSize || null,
+        selected_color: item.selectedColor || null
+      }))
+
+      const { error: itemsError } = await supabase
+        .from('order_items')
+        .insert(orderItems)
+
+      if (itemsError) throw itemsError
+
+      setCart([])
+      setCustomerName('')
+      setPhone('')
+      setAddress('')
+      setShowCheckout(false)
+      setShowCart(false)
+
+      alert('تم إرسال طلبك بنجاح! رقم الطلب: ' + order.id)
+
+    } catch (error) {
+      console.error('Order error:', error)
+      alert('لم نتمكن من حفظ الطلب: ' + error.message)
+    } finally {
+      setOrderBusy(false)
+    }
   }
 
   return (
     <div className="app" dir="rtl">
 
       <header className="header">
-        <div className="logo">
-          MONY<span>SHOP</span>
-        </div>
+        <div className="logo">MONY<span>SHOP</span></div>
 
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px',
-          flexWrap: 'wrap'
-        }}>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {user ? (
-            <button
-              type="button"
-              onClick={signOut}
-              style={buttonStyle}
-            >
+            <button style={buttonStyle} onClick={signOut}>
               تسجيل الخروج
             </button>
           ) : (
             <button
-              type="button"
-              onClick={() => {
-                setAuthError('')
-                setAuthMessage('')
-                setShowLogin(true)
-              }}
               style={buttonStyle}
+              onClick={() => setShowLogin(true)}
             >
               تسجيل الدخول
             </button>
           )}
 
           <button
-            type="button"
             className="cart"
             onClick={() => setShowCart(true)}
             style={{ cursor: 'pointer' }}
@@ -324,11 +345,7 @@ export default function App() {
       </header>
 
       {user && (
-        <p style={{
-          textAlign: 'center',
-          color: '#c9a44c',
-          padding: '8px'
-        }}>
+        <p style={{ textAlign: 'center', color: '#c9a44c' }}>
           مرحباً بك: {user.email}
         </p>
       )}
@@ -338,14 +355,11 @@ export default function App() {
           <p className="gold">WELCOME TO MONYSHOP</p>
           <h1>أناقتك تبدأ من هنا</h1>
           <p>اكتشف أحدث الملابس والأحذية والعطور</p>
-          <a href="#products" className="hero-button">
-            تسوق الآن
-          </a>
+          <a href="#products" className="hero-button">تسوق الآن</a>
         </section>
 
         <section className="categories">
           <h2>تسوق حسب القسم</h2>
-
           <div className="category-list">
             <button
               className={category === 'الكل' ? 'active' : ''}
@@ -395,10 +409,7 @@ export default function App() {
                     <div className="product-info">
                       <span className="gold">{product.category}</span>
                       <h3>{product.name}</h3>
-
-                      <p>
-                        {Number(product.price).toLocaleString('fr-FR')} دج
-                      </p>
+                      <p>{Number(product.price).toLocaleString('fr-FR')} دج</p>
 
                       {sizes.length > 0 && (
                         <div className="product-option">
@@ -410,9 +421,7 @@ export default function App() {
                             }
                           >
                             {sizes.map(size => (
-                              <option key={size} value={size}>
-                                {size}
-                              </option>
+                              <option key={size} value={size}>{size}</option>
                             ))}
                           </select>
                         </div>
@@ -428,18 +437,13 @@ export default function App() {
                             }
                           >
                             {colors.map(color => (
-                              <option key={color} value={color}>
-                                {color}
-                              </option>
+                              <option key={color} value={color}>{color}</option>
                             ))}
                           </select>
                         </div>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => addToCart(product)}
-                      >
+                      <button onClick={() => addToCart(product)}>
                         أضف إلى السلة
                       </button>
                     </div>
@@ -451,188 +455,20 @@ export default function App() {
         </section>
       </main>
 
-      {/* نافذة تسجيل الدخول */}
-      {showLogin && (
-        <div
-          onClick={() => setShowLogin(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.85)',
-            zIndex: 100000,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '15px'
-          }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            dir="rtl"
-            style={{
-              width: 'min(400px, 100%)',
-              background: '#151515',
-              color: '#fff',
-              padding: '25px',
-              borderRadius: '12px',
-              boxSizing: 'border-box',
-              border: '1px solid #c9a44c'
-            }}
-          >
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center'
-            }}>
-              <h2 style={{ color: '#c9a44c' }}>
-                تسجيل الدخول
-              </h2>
-
-              <button
-                type="button"
-                onClick={() => setShowLogin(false)}
-                style={buttonStyle}
-              >
-                ✕
-              </button>
-            </div>
-
-            <p>أدخل بريدك الإلكتروني وسنرسل لك رمز التحقق.</p>
-
-            <label>البريد الإلكتروني</label>
-            <input
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="example@gmail.com"
-              style={inputStyle}
-              disabled={otpSent || authBusy}
-            />
-
-            {otpSent && (
-              <>
-                <label>رمز التحقق</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={token}
-                  onChange={e => setToken(e.target.value)}
-                  placeholder="أدخل الرمز الذي وصلك"
-                  style={inputStyle}
-                  disabled={authBusy}
-                />
-              </>
-            )}
-
-            {authError && (
-              <p style={{ color: '#ff7777' }}>
-                {authError}
-              </p>
-            )}
-
-            {authMessage && (
-              <p style={{ color: '#c9a44c' }}>
-                {authMessage}
-              </p>
-            )}
-
-            {!otpSent ? (
-              <button
-                type="button"
-                onClick={sendOtp}
-                disabled={authBusy}
-                style={{
-                  ...buttonStyle,
-                  width: '100%',
-                  marginTop: '12px',
-                  opacity: authBusy ? 0.6 : 1
-                }}
-              >
-                {authBusy ? 'جاري الإرسال...' : 'إرسال رمز التحقق'}
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={verifyOtp}
-                  disabled={authBusy}
-                  style={{
-                    ...buttonStyle,
-                    width: '100%',
-                    marginTop: '12px',
-                    opacity: authBusy ? 0.6 : 1
-                  }}
-                >
-                  {authBusy ? 'جاري التحقق...' : 'تأكيد الرمز والدخول'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOtpSent(false)
-                    setToken('')
-                    setAuthError('')
-                    setAuthMessage('')
-                  }}
-                  style={{
-                    ...buttonStyle,
-                    width: '100%',
-                    marginTop: '10px',
-                    background: '#444',
-                    color: '#fff'
-                  }}
-                >
-                  تغيير البريد الإلكتروني
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* نافذة السلة */}
       {showCart && (
         <div
           onClick={() => setShowCart(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.75)',
-            zIndex: 99999,
-            display: 'flex',
-            justifyContent: 'flex-start'
-          }}
+          style={overlayStyle}
         >
           <div
             onClick={e => e.stopPropagation()}
+            style={panelStyle}
             dir="rtl"
-            style={{
-              width: 'min(420px, 100%)',
-              height: '100%',
-              overflowY: 'auto',
-              background: '#151515',
-              color: '#fff',
-              padding: '22px',
-              boxSizing: 'border-box',
-              boxShadow: '0 0 25px rgba(0,0,0,0.5)'
-            }}
           >
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              borderBottom: '1px solid #444',
-              paddingBottom: '15px'
-            }}>
-              <h2 style={{ color: '#c9a44c' }}>
-                🛒 سلة المشتريات
-              </h2>
-
-              <button
-                type="button"
-                onClick={() => setShowCart(false)}
-                style={buttonStyle}
-              >
+            <div style={topStyle}>
+              <h2 style={{ color: '#c9a44c' }}>🛒 سلة المشتريات</h2>
+              <button style={buttonStyle} onClick={() => setShowCart(false)}>
                 ✕ إغلاق
               </button>
             </div>
@@ -644,67 +480,30 @@ export default function App() {
             ) : (
               <>
                 {cart.map(item => (
-                  <div
-                    key={item.key}
-                    style={{
-                      borderBottom: '1px solid #444',
-                      padding: '18px 0'
-                    }}
-                  >
+                  <div key={item.key} style={{
+                    borderBottom: '1px solid #444',
+                    padding: '18px 0'
+                  }}>
                     <h3>{item.product.name}</h3>
-
                     <p>
                       السعر: {Number(item.product.price).toLocaleString('fr-FR')} دج
                     </p>
+                    {item.selectedSize && <p>المقاس: {item.selectedSize}</p>}
+                    {item.selectedColor && <p>اللون: {item.selectedColor}</p>}
 
-                    {item.selectedSize && (
-                      <p>المقاس: {item.selectedSize}</p>
-                    )}
-
-                    {item.selectedColor && (
-                      <p>اللون: {item.selectedColor}</p>
-                    )}
-
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '12px',
-                      flexWrap: 'wrap'
-                    }}>
-                      <button
-                        type="button"
-                        style={buttonStyle}
-                        onClick={() => changeQuantity(item.key, -1)}
-                      >
-                        -
-                      </button>
-
+                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                      <button style={buttonStyle}
+                        onClick={() => changeQuantity(item.key, -1)}>−</button>
                       <strong>{item.quantity}</strong>
-
+                      <button style={buttonStyle}
+                        onClick={() => changeQuantity(item.key, 1)}>+</button>
                       <button
-                        type="button"
-                        style={buttonStyle}
-                        onClick={() => changeQuantity(item.key, 1)}
-                      >
-                        +
-                      </button>
-
-                      <button
-                        type="button"
+                        style={{ ...buttonStyle, background: '#a83232', color: '#fff' }}
                         onClick={() => removeFromCart(item.key)}
-                        style={{
-                          ...buttonStyle,
-                          background: '#a83232',
-                          color: '#fff'
-                        }}
                       >
                         حذف
                       </button>
                     </div>
-
-                    <p style={{ color: '#c9a44c' }}>
-                      المجموع: {(Number(item.product.price) * item.quantity).toLocaleString('fr-FR')} دج
-                    </p>
                   </div>
                 ))}
 
@@ -713,21 +512,10 @@ export default function App() {
                 </h2>
 
                 <button
-                  type="button"
-                  onClick={() => {
-                    if (window.confirm('هل تريد إفراغ السلة؟')) {
-                      setCart([])
-                    }
-                  }}
-                  style={{
-                    ...buttonStyle,
-                    background: '#a83232',
-                    color: '#fff',
-                    width: '100%',
-                    marginTop: '15px'
-                  }}
+                  style={{ ...buttonStyle, width: '100%', marginTop: '12px' }}
+                  onClick={startCheckout}
                 >
-                  إفراغ السلة
+                  إتمام الطلب
                 </button>
               </>
             )}
@@ -735,14 +523,170 @@ export default function App() {
         </div>
       )}
 
-      <footer>
-        <div className="logo">
-          MONY<span>SHOP</span>
+      {/* نافذة تسجيل الدخول برابط البريد */}
+      {showLogin && (
+        <div onClick={() => setShowLogin(false)} style={centerOverlayStyle}>
+          <div
+            onClick={e => e.stopPropagation()}
+            style={loginPanelStyle}
+            dir="rtl"
+          >
+            <div style={topStyle}>
+              <h2 style={{ color: '#c9a44c' }}>تسجيل الدخول</h2>
+              <button style={buttonStyle} onClick={() => setShowLogin(false)}>
+                ✕
+              </button>
+            </div>
+
+            <p>أدخل بريدك الإلكتروني وسنرسل لك رابط الدخول.</p>
+
+            <input
+              type="email"
+              placeholder="البريد الإلكتروني"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              style={inputStyle}
+            />
+
+            {authError && <p style={{ color: '#ff7777' }}>{authError}</p>}
+            {authMessage && <p style={{ color: '#c9a44c' }}>{authMessage}</p>}
+
+            <button
+              style={{ ...buttonStyle, width: '100%' }}
+              disabled={authBusy}
+              onClick={sendLoginLink}
+            >
+              {authBusy ? 'جاري الإرسال...' : 'إرسال رابط الدخول'}
+            </button>
+          </div>
         </div>
+      )}
+
+      {/* نموذج معلومات الزبون */}
+      {showCheckout && (
+        <div onClick={() => setShowCheckout(false)} style={centerOverlayStyle}>
+          <form
+            onSubmit={submitOrder}
+            onClick={e => e.stopPropagation()}
+            style={loginPanelStyle}
+            dir="rtl"
+          >
+            <h2 style={{ color: '#c9a44c' }}>معلومات الزبون</h2>
+            <p>يرجى إدخال معلوماتك لإتمام الطلب.</p>
+
+            <label>الاسم الكامل</label>
+            <input
+              style={inputStyle}
+              value={customerName}
+              onChange={e => setCustomerName(e.target.value)}
+              placeholder="أدخل اسمك الكامل"
+              required
+            />
+
+            <label>رقم الهاتف</label>
+            <input
+              style={inputStyle}
+              type="tel"
+              value={phone}
+              onChange={e => setPhone(e.target.value)}
+              placeholder="أدخل رقم هاتفك"
+              required
+            />
+
+            <label>عنوان المنزل بالتفصيل</label>
+            <textarea
+              style={{ ...inputStyle, minHeight: '90px' }}
+              value={address}
+              onChange={e => setAddress(e.target.value)}
+              placeholder="الولاية، البلدية، الحي، الشارع..."
+              required
+            />
+
+            <h3 style={{ color: '#c9a44c' }}>
+              المبلغ الإجمالي: {cartTotal.toLocaleString('fr-FR')} دج
+            </h3>
+
+            <button
+              type="submit"
+              disabled={orderBusy}
+              style={{ ...buttonStyle, width: '100%', marginTop: '12px' }}
+            >
+              {orderBusy ? 'جاري إرسال الطلب...' : 'تأكيد وإرسال الطلب'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCheckout(false)}
+              style={{
+                ...buttonStyle,
+                width: '100%',
+                marginTop: '10px',
+                background: '#444',
+                color: '#fff'
+              }}
+            >
+              رجوع
+            </button>
+          </form>
+        </div>
+      )}
+
+      <footer>
+        <div className="logo">MONY<span>SHOP</span></div>
         <p>كل الأناقة في مكان واحد</p>
         <small>© 2026 MONYSHOP - جميع الحقوق محفوظة</small>
       </footer>
-
     </div>
   )
+}
+
+const overlayStyle = {
+  position: 'fixed',
+  inset: 0,
+  background: 'rgba(0,0,0,0.8)',
+  zIndex: 99999,
+  display: 'flex',
+  justifyContent: 'flex-start'
+}
+
+const centerOverlayStyle = {
+  position: 'fixed',
+  inset: 0,
+  background: 'rgba(0,0,0,0.85)',
+  zIndex: 100000,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '15px',
+  overflowY: 'auto'
+}
+
+const panelStyle = {
+  width: 'min(420px, 100%)',
+  height: '100%',
+  overflowY: 'auto',
+  background: '#151515',
+  color: '#fff',
+  padding: '22px',
+  boxSizing: 'border-box'
+}
+
+const loginPanelStyle = {
+  width: 'min(430px, 100%)',
+  maxHeight: '90vh',
+  overflowY: 'auto',
+  background: '#151515',
+  color: '#fff',
+  padding: '25px',
+  borderRadius: '12px',
+  border: '1px solid #c9a44c',
+  boxSizing: 'border-box'
+}
+
+const topStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  borderBottom: '1px solid #444',
+  paddingBottom: '12px'
 }
