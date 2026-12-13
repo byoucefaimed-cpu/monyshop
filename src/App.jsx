@@ -41,6 +41,9 @@ export default function App() {
 
   const [user, setUser] = useState(null)
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [authMode, setAuthMode] = useState('login')
   const [authBusy, setAuthBusy] = useState(false)
   const [authMessage, setAuthMessage] = useState('')
   const [authError, setAuthError] = useState('')
@@ -207,30 +210,78 @@ export default function App() {
     setCart(previous => previous.filter(item => item.key !== key))
   }
 
-  async function sendLoginLink() {
+  async function sendOneTimeLink() {
+    setAuthError('')
+    setAuthMessage('')
+    const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setAuthError('أدخل بريدك الإلكتروني أولاً.')
+      return
+    }
+    setAuthBusy(true)
+    const { error } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: { emailRedirectTo: window.location.origin, shouldCreateUser: false }
+    })
+    setAuthBusy(false)
+    if (error) setAuthError(error.message)
+    else setAuthMessage('أرسلنا رابطاً لمرة واحدة. بعد الدخول افتح «تعيين كلمة المرور» لحفظ كلمة مرور دائمة.')
+  }
+
+  async function handlePasswordAuth() {
     setAuthError('')
     setAuthMessage('')
 
     const cleanEmail = email.trim().toLowerCase()
-    if (!cleanEmail || !cleanEmail.includes('@')) {
+    if (!user && (!cleanEmail || !cleanEmail.includes('@'))) {
       setAuthError('أدخل بريداً إلكترونياً صحيحاً.')
+      return
+    }
+    if (password.length < 6) {
+      setAuthError('كلمة المرور يجب أن تحتوي على 6 أحرف على الأقل.')
       return
     }
 
     setAuthBusy(true)
-    const { error } = await supabase.auth.signInWithOtp({
-      email: cleanEmail,
-      options: {
-        emailRedirectTo: window.location.origin,
-        shouldCreateUser: true
+    try {
+      if (user) {
+        if (password !== confirmPassword) {
+          throw new Error('كلمتا المرور غير متطابقتين.')
+        }
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) throw error
+        setAuthMessage('تم تعيين كلمة المرور بنجاح. يمكنك استعمالها في المرات القادمة.')
+        setPassword('')
+        setConfirmPassword('')
+      } else if (authMode === 'signup') {
+        if (password !== confirmPassword) {
+          throw new Error('كلمتا المرور غير متطابقتين.')
+        }
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: { emailRedirectTo: window.location.origin }
+        })
+        if (error) throw error
+        if (data.session) {
+          setShowLogin(false)
+          setAuthMessage('تم إنشاء الحساب وتسجيل الدخول بنجاح.')
+        } else {
+          setAuthMessage('تم إنشاء الحساب. تحقق من بريدك لتأكيده أول مرة، وبعدها استعمل البريد وكلمة المرور للدخول.')
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password
+        })
+        if (error) throw error
+        setShowLogin(false)
+        setPassword('')
       }
-    })
-    setAuthBusy(false)
-
-    if (error) {
-      setAuthError(error.message)
-    } else {
-      setAuthMessage('أرسلنا رابط الدخول إلى بريدك. افتح الرسالة واضغط على الرابط.')
+    } catch (error) {
+      setAuthError(error.message || 'تعذر إتمام العملية.')
+    } finally {
+      setAuthBusy(false)
     }
   }
 
@@ -506,6 +557,9 @@ export default function App() {
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {user ? (
             <>
+              <button style={buttonStyle} onClick={() => { setAuthError(''); setAuthMessage(''); setShowLogin(true) }}>
+                تعيين كلمة المرور
+              </button>
               {isAdmin && (
                 <button
                   style={buttonStyle}
@@ -721,7 +775,7 @@ export default function App() {
         </div>
       )}
 
-      {/* نافذة تسجيل الدخول برابط البريد */}
+      {/* نافذة تسجيل الدخول بالبريد وكلمة المرور */}
       {showLogin && (
         <div onClick={() => setShowLogin(false)} style={centerOverlayStyle}>
           <div
@@ -736,15 +790,61 @@ export default function App() {
               </button>
             </div>
 
-            <p>أدخل بريدك الإلكتروني وسنرسل لك رابط الدخول.</p>
-
-            <input
-              type="email"
-              placeholder="البريد الإلكتروني"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              style={inputStyle}
-            />
+            {user ? (
+              <>
+                <p>أنت مسجل الدخول. عيّن كلمة مرور لحسابك حتى لا تحتاج إلى رابط البريد في كل مرة.</p>
+                <input
+                  type="password"
+                  placeholder="كلمة المرور الجديدة"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  style={inputStyle}
+                  autoComplete="new-password"
+                />
+                <input
+                  type="password"
+                  placeholder="تأكيد كلمة المرور"
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  style={inputStyle}
+                  autoComplete="new-password"
+                />
+              </>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+                  <button style={{ ...buttonStyle, opacity: authMode === 'login' ? 1 : 0.55 }} onClick={() => { setAuthMode('login'); setAuthError(''); setAuthMessage('') }}>دخول</button>
+                  <button style={{ ...buttonStyle, opacity: authMode === 'signup' ? 1 : 0.55 }} onClick={() => { setAuthMode('signup'); setAuthError(''); setAuthMessage('') }}>إنشاء حساب</button>
+                </div>
+                <p>{authMode === 'signup' ? 'أنشئ حساباً بالبريد الإلكتروني وكلمة المرور.' : 'ادخل ببريدك الإلكتروني وكلمة المرور دون انتظار رسالة.'}</p>
+                <input
+                  type="email"
+                  placeholder="البريد الإلكتروني"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  style={inputStyle}
+                  autoComplete="email"
+                />
+                <input
+                  type="password"
+                  placeholder="كلمة المرور (6 أحرف على الأقل)"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  style={inputStyle}
+                  autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                />
+                {authMode === 'signup' && (
+                  <input
+                    type="password"
+                    placeholder="تأكيد كلمة المرور"
+                    value={confirmPassword}
+                    onChange={e => setConfirmPassword(e.target.value)}
+                    style={inputStyle}
+                    autoComplete="new-password"
+                  />
+                )}
+              </>
+            )}
 
             {authError && <p style={{ color: '#ff7777' }}>{authError}</p>}
             {authMessage && <p style={{ color: '#c9a44c' }}>{authMessage}</p>}
@@ -752,10 +852,19 @@ export default function App() {
             <button
               style={{ ...buttonStyle, width: '100%' }}
               disabled={authBusy}
-              onClick={sendLoginLink}
+              onClick={handlePasswordAuth}
             >
-              {authBusy ? 'جاري الإرسال...' : 'إرسال رابط الدخول'}
+              {authBusy ? 'يرجى الانتظار...' : user ? 'حفظ كلمة المرور' : authMode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول'}
             </button>
+            {!user && authMode === 'login' && (
+              <button
+                style={{ ...buttonStyle, width: '100%', marginTop: '9px', background: '#333', color: '#fff', border: '1px solid #c9a44c' }}
+                disabled={authBusy}
+                onClick={sendOneTimeLink}
+              >
+                الدخول برابط البريد لمرة واحدة (للحساب القديم)
+              </button>
+            )}
           </div>
         </div>
       )}
