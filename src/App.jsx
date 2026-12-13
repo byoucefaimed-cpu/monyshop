@@ -3,37 +3,15 @@ import React, { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 
 // تحويل المقاسات والألوان إلى مصفوفة
-function getOptions(value) {
-  if (!value) return []
-  if (Array.isArray(value)) return value
 
-  if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value)
-      if (Array.isArray(parsed)) return parsed
-    } catch {
-      return value.replace(/^\{|\}$/g, '')
-        .split(',')
-        .map(x => x.trim().replace(/^"|"$/g, ''))
-        .filter(Boolean)
-    }
-  }
-
-  return []
-}
-
-// إصلاح رابط الصورة سواء كان رابطاً كاملاً أو مساراً داخل Supabase
+// تحويل روابط الصور إلى روابط قابلة للعرض
 function normalizeImageUrl(value) {
-  if (!value || typeof value !== 'string') return ''
+  if (typeof value !== 'string' || !value.trim()) return ''
 
-  const image = value.trim()
+  let image = value.trim().replace(/^["']|["']$/g, '')
 
-  if (
-    image.startsWith('https://') ||
-    image.startsWith('http://') ||
-    image.startsWith('data:') ||
-    image.startsWith('blob:')
-  ) {
+  // رابط كامل أو صورة محلية
+  if (/^(https?:\/\/|data:|blob:)/i.test(image)) {
     return image
   }
 
@@ -41,10 +19,41 @@ function normalizeImageUrl(value) {
     return image
   }
 
-  // صور الموقع الموجودة في public/images
+  // صور الموقع داخل public/images
   if (image.startsWith('images/')) {
     return `/${image}`
   }
+
+  // إزالة اسم Bucket إذا كان موجوداً في المسار
+  image = image
+    .replace(/^product-images\//, '')
+    .replace(/^\/+/, '')
+
+  if (!image) return ''
+
+  const { data } = supabase.storage
+    .from('product-images')
+    .getPublicUrl(image)
+
+  return data?.publicUrl || ''
+}
+
+// جمع الصورة الرئيسية والصور الإضافية
+function getProductImages(product) {
+  if (!product) return []
+
+  const additionalImages = getOptions(product.image_urls)
+
+  const images = [
+    product.image_url,
+    ...additionalImages
+  ]
+    .map(normalizeImageUrl)
+    .filter(Boolean)
+
+  return [...new Set(images)]
+}
+
 
   // مسارات صور Supabase Storage
   const filePath = image
