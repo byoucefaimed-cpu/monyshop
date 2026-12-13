@@ -1,5 +1,4 @@
 
-
 import React, { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 
@@ -25,6 +24,7 @@ export default function App() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [category, setCategory] = useState('الكل')
+
   const [cart, setCart] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('monyshop_cart') || '[]')
@@ -57,6 +57,7 @@ export default function App() {
   // لوحة الإدارة
   const ADMIN_EMAIL = 'b.youcefaimed@gmail.com'
   const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+
   const [showAdmin, setShowAdmin] = useState(false)
   const [adminOrders, setAdminOrders] = useState([])
   const [adminBusy, setAdminBusy] = useState(false)
@@ -65,9 +66,22 @@ export default function App() {
   const [adminProducts, setAdminProducts] = useState([])
   const [productBusy, setProductBusy] = useState(false)
   const [editingProductId, setEditingProductId] = useState(null)
+
+  // حالات صورة المنتج
+  const [selectedImage, setSelectedImage] = useState(null)
+  const [imagePreview, setImagePreview] = useState('')
+
   const [productForm, setProductForm] = useState({
-    name: '', description: '', price: '', category: '', subcategory: '',
-    gender: 'رجالي', image_url: '', sizes: '', colors: '', stock: '0'
+    name: '',
+    description: '',
+    price: '',
+    category: '',
+    subcategory: '',
+    gender: 'رجالي',
+    image_url: '',
+    sizes: '',
+    colors: '',
+    stock: '0'
   })
 
   useEffect(() => {
@@ -86,8 +100,10 @@ export default function App() {
           ...new Set((data || []).map(p => p.category).filter(Boolean))
         ])
       }
+
       setLoading(false)
     }
+
     loadStore()
   }, [])
 
@@ -103,6 +119,7 @@ export default function App() {
         if (event === 'SIGNED_IN' && session?.user) {
           setShowLogin(false)
           setAuthMessage('')
+
           if (pendingCheckout) {
             setPendingCheckout(false)
             setShowCart(true)
@@ -121,7 +138,10 @@ export default function App() {
   useEffect(() => {
     document.body.style.overflow =
       showCart || showLogin || showCheckout || showAdmin ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
+
+    return () => {
+      document.body.style.overflow = ''
+    }
   }, [showCart, showLogin, showCheckout, showAdmin])
 
   const filteredProducts = category === 'الكل'
@@ -170,6 +190,7 @@ export default function App() {
     const sizes = getOptions(product.sizes)
     const colors = getOptions(product.colors)
     const options = selectedOptions[product.id] || {}
+
     const size = options.size || sizes[0] || ''
     const color = options.color || colors[0] || ''
     const key = `${product.id}-${size}-${color}`
@@ -193,6 +214,7 @@ export default function App() {
         quantity: 1
       }]
     })
+
     setShowCart(true)
   }
 
@@ -213,19 +235,31 @@ export default function App() {
   async function sendOneTimeLink() {
     setAuthError('')
     setAuthMessage('')
+
     const cleanEmail = email.trim().toLowerCase()
+
     if (!cleanEmail || !cleanEmail.includes('@')) {
       setAuthError('أدخل بريدك الإلكتروني أولاً.')
       return
     }
+
     setAuthBusy(true)
+
     const { error } = await supabase.auth.signInWithOtp({
       email: cleanEmail,
-      options: { emailRedirectTo: window.location.origin, shouldCreateUser: false }
+      options: {
+        emailRedirectTo: window.location.origin,
+        shouldCreateUser: false
+      }
     })
+
     setAuthBusy(false)
-    if (error) setAuthError(error.message)
-    else setAuthMessage('أرسلنا رابطاً لمرة واحدة. بعد الدخول افتح «تعيين كلمة المرور» لحفظ كلمة مرور دائمة.')
+
+    if (error) {
+      setAuthError(error.message)
+    } else {
+      setAuthMessage('أرسلنا رابطاً لمرة واحدة. بعد الدخول افتح «تعيين كلمة المرور» لحفظ كلمة مرور دائمة.')
+    }
   }
 
   async function handlePasswordAuth() {
@@ -233,23 +267,29 @@ export default function App() {
     setAuthMessage('')
 
     const cleanEmail = email.trim().toLowerCase()
+
     if (!user && (!cleanEmail || !cleanEmail.includes('@'))) {
       setAuthError('أدخل بريداً إلكترونياً صحيحاً.')
       return
     }
+
     if (password.length < 6) {
       setAuthError('كلمة المرور يجب أن تحتوي على 6 أحرف على الأقل.')
       return
     }
 
     setAuthBusy(true)
+
     try {
       if (user) {
         if (password !== confirmPassword) {
           throw new Error('كلمتا المرور غير متطابقتين.')
         }
+
         const { error } = await supabase.auth.updateUser({ password })
+
         if (error) throw error
+
         setAuthMessage('تم تعيين كلمة المرور بنجاح. يمكنك استعمالها في المرات القادمة.')
         setPassword('')
         setConfirmPassword('')
@@ -257,12 +297,17 @@ export default function App() {
         if (password !== confirmPassword) {
           throw new Error('كلمتا المرور غير متطابقتين.')
         }
+
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
-          options: { emailRedirectTo: window.location.origin }
+          options: {
+            emailRedirectTo: window.location.origin
+          }
         })
+
         if (error) throw error
+
         if (data.session) {
           setShowLogin(false)
           setAuthMessage('تم إنشاء الحساب وتسجيل الدخول بنجاح.')
@@ -274,7 +319,9 @@ export default function App() {
           email: cleanEmail,
           password
         })
+
         if (error) throw error
+
         setShowLogin(false)
         setPassword('')
       }
@@ -312,6 +359,7 @@ export default function App() {
           .in('order_id', orderIds)
 
         if (itemsError) throw itemsError
+
         items = orderItems || []
       }
 
@@ -331,30 +379,48 @@ export default function App() {
 
   async function loadAdminProducts() {
     if (!isAdmin) return
+
     setProductBusy(true)
     setAdminError('')
+
     const { data, error } = await supabase
       .from('products')
       .select('*')
       .order('created_at', { ascending: false })
+
     if (error) {
       setAdminError(error.message)
     } else {
       setAdminProducts(data || [])
     }
+
     setProductBusy(false)
   }
 
   function resetProductForm() {
     setEditingProductId(null)
+    setSelectedImage(null)
+    setImagePreview('')
+
     setProductForm({
-      name: '', description: '', price: '', category: '', subcategory: '',
-      gender: 'رجالي', image_url: '', sizes: '', colors: '', stock: '0'
+      name: '',
+      description: '',
+      price: '',
+      category: '',
+      subcategory: '',
+      gender: 'رجالي',
+      image_url: '',
+      sizes: '',
+      colors: '',
+      stock: '0'
     })
   }
 
   function editProduct(product) {
     setEditingProductId(product.id)
+    setSelectedImage(null)
+    setImagePreview('')
+
     setProductForm({
       name: product.name || '',
       description: product.description || '',
@@ -367,77 +433,168 @@ export default function App() {
       colors: getOptions(product.colors).join(', '),
       stock: String(product.stock ?? 0)
     })
+
     setAdminTab('products')
   }
 
+  // اختيار صورة من الهاتف أو الكمبيوتر
+  function handleImageChange(e) {
+    const file = e.target.files?.[0]
+
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      alert('يرجى اختيار ملف صورة فقط.')
+      e.target.value = ''
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert('حجم الصورة يجب ألا يتجاوز 5 ميغابايت.')
+      e.target.value = ''
+      return
+    }
+
+    if (imagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview)
+    }
+
+    setSelectedImage(file)
+    setImagePreview(URL.createObjectURL(file))
+  }
+
+  // إضافة منتج أو تعديله مع رفع الصورة
   async function saveProduct(e) {
     e.preventDefault()
-    if (!isAdmin) return alert('ليس لديك صلاحية إدارة المنتجات.')
+
+    if (!isAdmin) {
+      return alert('ليس لديك صلاحية إدارة المنتجات.')
+    }
 
     const price = Number(productForm.price)
     const stock = Number(productForm.stock)
-    if (!productForm.name.trim() || !productForm.category.trim() ||
-        !Number.isFinite(price) || price < 0 ||
-        !Number.isInteger(stock) || stock < 0) {
+
+    if (
+      !productForm.name.trim() ||
+      !productForm.category.trim() ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      !Number.isInteger(stock) ||
+      stock < 0
+    ) {
       alert('تحقق من الاسم والقسم والسعر والمخزون.')
       return
     }
 
-    const payload = {
-      name: productForm.name.trim(),
-      description: productForm.description.trim(),
-      price,
-      category: productForm.category.trim(),
-      subcategory: productForm.subcategory.trim() || null,
-      gender: productForm.gender,
-      image_url: productForm.image_url.trim() || null,
-      sizes: productForm.sizes.split(',').map(x => x.trim()).filter(Boolean),
-      colors: productForm.colors.split(',').map(x => x.trim()).filter(Boolean),
-      stock,
-      is_active: true,
-      updated_at: new Date().toISOString()
-    }
-
     setProductBusy(true)
-    const query = editingProductId
-      ? supabase.from('products').update(payload).eq('id', editingProductId).select().single()
-      : supabase.from('products').insert(payload).select().single()
-    const { data, error } = await query
-    setProductBusy(false)
 
-    if (error) {
-      alert('تعذر حفظ المنتج: ' + error.message)
-      return
+    try {
+      // الاحتفاظ بالصورة القديمة إذا لم يتم اختيار صورة جديدة
+      let imageUrl = productForm.image_url.trim() || null
+
+      // رفع الصورة الجديدة إلى Supabase Storage
+      if (selectedImage) {
+        const extension = selectedImage.name.split('.').pop().toLowerCase()
+        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`
+        const filePath = `products/${fileName}`
+
+        const { error: uploadError } = await supabase.storage
+          .from('product-images')
+          .upload(filePath, selectedImage, {
+            cacheControl: '3600',
+            contentType: selectedImage.type,
+            upsert: false
+          })
+
+        if (uploadError) throw uploadError
+
+        const { data: publicData } = supabase.storage
+          .from('product-images')
+          .getPublicUrl(filePath)
+
+        imageUrl = publicData.publicUrl
+      }
+
+      const payload = {
+        name: productForm.name.trim(),
+        description: productForm.description.trim(),
+        price,
+        category: productForm.category.trim(),
+        subcategory: productForm.subcategory.trim() || null,
+        gender: productForm.gender,
+        image_url: imageUrl,
+        sizes: productForm.sizes.split(',').map(x => x.trim()).filter(Boolean),
+        colors: productForm.colors.split(',').map(x => x.trim()).filter(Boolean),
+        stock,
+        is_active: true,
+        updated_at: new Date().toISOString()
+      }
+
+      const query = editingProductId
+        ? supabase.from('products').update(payload).eq('id', editingProductId).select().single()
+        : supabase.from('products').insert(payload).select().single()
+
+      const { data, error } = await query
+
+      if (error) throw error
+
+      setAdminProducts(previous => editingProductId
+        ? previous.map(item => item.id === data.id ? data : item)
+        : [data, ...previous]
+      )
+
+      setProducts(previous => editingProductId
+        ? previous.map(item => item.id === data.id ? data : item).filter(item => item.is_active)
+        : [data, ...previous]
+      )
+
+      setCategories(previous =>
+        [...new Set([...previous, data.category].filter(Boolean))]
+      )
+
+      resetProductForm()
+
+      alert(editingProductId
+        ? 'تم تعديل المنتج بنجاح.'
+        : 'تمت إضافة المنتج بنجاح.'
+      )
+
+    } catch (error) {
+      console.error('Save product error:', error)
+      alert('تعذر حفظ المنتج: ' + (error.message || 'حدث خطأ'))
+    } finally {
+      setProductBusy(false)
     }
-
-    setAdminProducts(previous => editingProductId
-      ? previous.map(item => item.id === data.id ? data : item)
-      : [data, ...previous]
-    )
-    setProducts(previous => editingProductId
-      ? previous.map(item => item.id === data.id ? data : item).filter(item => item.is_active)
-      : [data, ...previous]
-    )
-    setCategories(previous => [...new Set([...previous, data.category].filter(Boolean))])
-    resetProductForm()
-    alert(editingProductId ? 'تم تعديل المنتج بنجاح.' : 'تمت إضافة المنتج بنجاح.')
   }
 
   async function deactivateProduct(product) {
     if (!isAdmin) return
-    if (!window.confirm(`هل تريد إخفاء المنتج «${product.name}» من المتجر؟`)) return
+
+    if (!window.confirm(`هل تريد إخفاء المنتج «${product.name}» من المتجر؟`)) {
+      return
+    }
+
     const { error } = await supabase
       .from('products')
-      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .update({
+        is_active: false,
+        updated_at: new Date().toISOString()
+      })
       .eq('id', product.id)
+
     if (error) {
       alert('تعذر إخفاء المنتج: ' + error.message)
       return
     }
+
     setAdminProducts(previous => previous.map(item =>
-      item.id === product.id ? { ...item, is_active: false } : item
+      item.id === product.id
+        ? { ...item, is_active: false }
+        : item
     ))
+
     setProducts(previous => previous.filter(item => item.id !== product.id))
+
     alert('تم إخفاء المنتج من المتجر.')
   }
 
@@ -460,12 +617,15 @@ export default function App() {
     }
 
     setAdminOrders(previous => previous.map(order =>
-      order.id === orderId ? { ...order, status: data.status } : order
+      order.id === orderId
+        ? { ...order, status: data.status }
+        : order
     ))
   }
 
   async function signOut() {
     const { error } = await supabase.auth.signOut()
+
     if (error) {
       alert(error.message)
     } else {
@@ -511,7 +671,7 @@ export default function App() {
     setOrderBusy(true)
 
     try {
-      // إرسال الطلب إلى Supabase؛ يتم التحقق من الأسعار والمخزون داخل قاعدة البيانات.
+      // يتم التحقق من الأسعار والمخزون داخل قاعدة البيانات
       const { data, error } = await supabase.rpc('monyshop_create_order', {
         p_customer_name: customerName.trim(),
         p_phone: phone.trim(),
@@ -525,6 +685,7 @@ export default function App() {
       })
 
       if (error) throw error
+
       if (!data?.success || !data?.order_id) {
         throw new Error('لم يتم تأكيد الطلب من قاعدة البيانات.')
       }
@@ -538,7 +699,8 @@ export default function App() {
 
       alert(
         'تم إرسال طلبك بنجاح! رقم الطلب: ' + data.order_id +
-        '\nالإجمالي المؤكد: ' + Number(data.total).toLocaleString('fr-FR') + ' دج'
+        '\nالإجمالي المؤكد: ' +
+        Number(data.total).toLocaleString('fr-FR') + ' دج'
       )
     } catch (error) {
       console.error('Order error:', error)
@@ -557,9 +719,17 @@ export default function App() {
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           {user ? (
             <>
-              <button style={buttonStyle} onClick={() => { setAuthError(''); setAuthMessage(''); setShowLogin(true) }}>
+              <button
+                style={buttonStyle}
+                onClick={() => {
+                  setAuthError('')
+                  setAuthMessage('')
+                  setShowLogin(true)
+                }}
+              >
                 تعيين كلمة المرور
               </button>
+
               {isAdmin && (
                 <button
                   style={buttonStyle}
@@ -573,6 +743,7 @@ export default function App() {
                   لوحة الإدارة
                 </button>
               )}
+
               <button style={buttonStyle} onClick={signOut}>
                 تسجيل الخروج
               </button>
@@ -612,6 +783,7 @@ export default function App() {
 
         <section className="categories">
           <h2>تسوق حسب القسم</h2>
+
           <div className="category-list">
             <button
               className={category === 'الكل' ? 'active' : ''}
@@ -661,11 +833,15 @@ export default function App() {
                     <div className="product-info">
                       <span className="gold">{product.category}</span>
                       <h3>{product.name}</h3>
-                      <p>{Number(product.price).toLocaleString('fr-FR')} دج</p>
+
+                      <p>
+                        {Number(product.price).toLocaleString('fr-FR')} دج
+                      </p>
 
                       {sizes.length > 0 && (
                         <div className="product-option">
                           <label>المقاس:</label>
+
                           <select
                             value={options.size || sizes[0]}
                             onChange={e =>
@@ -673,7 +849,9 @@ export default function App() {
                             }
                           >
                             {sizes.map(size => (
-                              <option key={size} value={size}>{size}</option>
+                              <option key={size} value={size}>
+                                {size}
+                              </option>
                             ))}
                           </select>
                         </div>
@@ -682,6 +860,7 @@ export default function App() {
                       {colors.length > 0 && (
                         <div className="product-option">
                           <label>اللون:</label>
+
                           <select
                             value={options.color || colors[0]}
                             onChange={e =>
@@ -689,7 +868,9 @@ export default function App() {
                             }
                           >
                             {colors.map(color => (
-                              <option key={color} value={color}>{color}</option>
+                              <option key={color} value={color}>
+                                {color}
+                              </option>
                             ))}
                           </select>
                         </div>
@@ -720,7 +901,11 @@ export default function App() {
           >
             <div style={topStyle}>
               <h2 style={{ color: '#c9a44c' }}>🛒 سلة المشتريات</h2>
-              <button style={buttonStyle} onClick={() => setShowCart(false)}>
+
+              <button
+                style={buttonStyle}
+                onClick={() => setShowCart(false)}
+              >
                 ✕ إغلاق
               </button>
             </div>
@@ -732,25 +917,54 @@ export default function App() {
             ) : (
               <>
                 {cart.map(item => (
-                  <div key={item.key} style={{
-                    borderBottom: '1px solid #444',
-                    padding: '18px 0'
-                  }}>
+                  <div
+                    key={item.key}
+                    style={{
+                      borderBottom: '1px solid #444',
+                      padding: '18px 0'
+                    }}
+                  >
                     <h3>{item.product.name}</h3>
+
                     <p>
                       السعر: {Number(item.product.price).toLocaleString('fr-FR')} دج
                     </p>
-                    {item.selectedSize && <p>المقاس: {item.selectedSize}</p>}
-                    {item.selectedColor && <p>اللون: {item.selectedColor}</p>}
 
-                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                      <button style={buttonStyle}
-                        onClick={() => changeQuantity(item.key, -1)}>−</button>
-                      <strong>{item.quantity}</strong>
-                      <button style={buttonStyle}
-                        onClick={() => changeQuantity(item.key, 1)}>+</button>
+                    {item.selectedSize && (
+                      <p>المقاس: {item.selectedSize}</p>
+                    )}
+
+                    {item.selectedColor && (
+                      <p>اللون: {item.selectedColor}</p>
+                    )}
+
+                    <div style={{
+                      display: 'flex',
+                      gap: '10px',
+                      alignItems: 'center'
+                    }}>
                       <button
-                        style={{ ...buttonStyle, background: '#a83232', color: '#fff' }}
+                        style={buttonStyle}
+                        onClick={() => changeQuantity(item.key, -1)}
+                      >
+                        −
+                      </button>
+
+                      <strong>{item.quantity}</strong>
+
+                      <button
+                        style={buttonStyle}
+                        onClick={() => changeQuantity(item.key, 1)}
+                      >
+                        +
+                      </button>
+
+                      <button
+                        style={{
+                          ...buttonStyle,
+                          background: '#a83232',
+                          color: '#fff'
+                        }}
                         onClick={() => removeFromCart(item.key)}
                       >
                         حذف
@@ -764,7 +978,11 @@ export default function App() {
                 </h2>
 
                 <button
-                  style={{ ...buttonStyle, width: '100%', marginTop: '12px' }}
+                  style={{
+                    ...buttonStyle,
+                    width: '100%',
+                    marginTop: '12px'
+                  }}
                   onClick={startCheckout}
                 >
                   إتمام الطلب
@@ -775,9 +993,12 @@ export default function App() {
         </div>
       )}
 
-      {/* نافذة تسجيل الدخول بالبريد وكلمة المرور */}
+      {/* نافذة تسجيل الدخول */}
       {showLogin && (
-        <div onClick={() => setShowLogin(false)} style={centerOverlayStyle}>
+        <div
+          onClick={() => setShowLogin(false)}
+          style={centerOverlayStyle}
+        >
           <div
             onClick={e => e.stopPropagation()}
             style={loginPanelStyle}
@@ -785,14 +1006,21 @@ export default function App() {
           >
             <div style={topStyle}>
               <h2 style={{ color: '#c9a44c' }}>تسجيل الدخول</h2>
-              <button style={buttonStyle} onClick={() => setShowLogin(false)}>
+
+              <button
+                style={buttonStyle}
+                onClick={() => setShowLogin(false)}
+              >
                 ✕
               </button>
             </div>
 
             {user ? (
               <>
-                <p>أنت مسجل الدخول. عيّن كلمة مرور لحسابك حتى لا تحتاج إلى رابط البريد في كل مرة.</p>
+                <p>
+                  أنت مسجل الدخول. عيّن كلمة مرور لحسابك حتى لا تحتاج إلى رابط البريد في كل مرة.
+                </p>
+
                 <input
                   type="password"
                   placeholder="كلمة المرور الجديدة"
@@ -801,6 +1029,7 @@ export default function App() {
                   style={inputStyle}
                   autoComplete="new-password"
                 />
+
                 <input
                   type="password"
                   placeholder="تأكيد كلمة المرور"
@@ -812,11 +1041,46 @@ export default function App() {
               </>
             ) : (
               <>
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
-                  <button style={{ ...buttonStyle, opacity: authMode === 'login' ? 1 : 0.55 }} onClick={() => { setAuthMode('login'); setAuthError(''); setAuthMessage('') }}>دخول</button>
-                  <button style={{ ...buttonStyle, opacity: authMode === 'signup' ? 1 : 0.55 }} onClick={() => { setAuthMode('signup'); setAuthError(''); setAuthMessage('') }}>إنشاء حساب</button>
+                <div style={{
+                  display: 'flex',
+                  gap: '8px',
+                  marginBottom: '14px'
+                }}>
+                  <button
+                    style={{
+                      ...buttonStyle,
+                      opacity: authMode === 'login' ? 1 : 0.55
+                    }}
+                    onClick={() => {
+                      setAuthMode('login')
+                      setAuthError('')
+                      setAuthMessage('')
+                    }}
+                  >
+                    دخول
+                  </button>
+
+                  <button
+                    style={{
+                      ...buttonStyle,
+                      opacity: authMode === 'signup' ? 1 : 0.55
+                    }}
+                    onClick={() => {
+                      setAuthMode('signup')
+                      setAuthError('')
+                      setAuthMessage('')
+                    }}
+                  >
+                    إنشاء حساب
+                  </button>
                 </div>
-                <p>{authMode === 'signup' ? 'أنشئ حساباً بالبريد الإلكتروني وكلمة المرور.' : 'ادخل ببريدك الإلكتروني وكلمة المرور دون انتظار رسالة.'}</p>
+
+                <p>
+                  {authMode === 'signup'
+                    ? 'أنشئ حساباً بالبريد الإلكتروني وكلمة المرور.'
+                    : 'ادخل ببريدك الإلكتروني وكلمة المرور دون انتظار رسالة.'}
+                </p>
+
                 <input
                   type="email"
                   placeholder="البريد الإلكتروني"
@@ -825,14 +1089,18 @@ export default function App() {
                   style={inputStyle}
                   autoComplete="email"
                 />
+
                 <input
                   type="password"
                   placeholder="كلمة المرور (6 أحرف على الأقل)"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   style={inputStyle}
-                  autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                  autoComplete={authMode === 'signup'
+                    ? 'new-password'
+                    : 'current-password'}
                 />
+
                 {authMode === 'signup' && (
                   <input
                     type="password"
@@ -846,19 +1114,38 @@ export default function App() {
               </>
             )}
 
-            {authError && <p style={{ color: '#ff7777' }}>{authError}</p>}
-            {authMessage && <p style={{ color: '#c9a44c' }}>{authMessage}</p>}
+            {authError && (
+              <p style={{ color: '#ff7777' }}>{authError}</p>
+            )}
+
+            {authMessage && (
+              <p style={{ color: '#c9a44c' }}>{authMessage}</p>
+            )}
 
             <button
               style={{ ...buttonStyle, width: '100%' }}
               disabled={authBusy}
               onClick={handlePasswordAuth}
             >
-              {authBusy ? 'يرجى الانتظار...' : user ? 'حفظ كلمة المرور' : authMode === 'signup' ? 'إنشاء الحساب' : 'تسجيل الدخول'}
+              {authBusy
+                ? 'يرجى الانتظار...'
+                : user
+                  ? 'حفظ كلمة المرور'
+                  : authMode === 'signup'
+                    ? 'إنشاء الحساب'
+                    : 'تسجيل الدخول'}
             </button>
+
             {!user && authMode === 'login' && (
               <button
-                style={{ ...buttonStyle, width: '100%', marginTop: '9px', background: '#333', color: '#fff', border: '1px solid #c9a44c' }}
+                style={{
+                  ...buttonStyle,
+                  width: '100%',
+                  marginTop: '9px',
+                  background: '#333',
+                  color: '#fff',
+                  border: '1px solid #c9a44c'
+                }}
                 disabled={authBusy}
                 onClick={sendOneTimeLink}
               >
@@ -869,26 +1156,59 @@ export default function App() {
         </div>
       )}
 
-      {/* لوحة إدارة الطلبات - تظهر للمدير فقط */}
+      {/* لوحة الإدارة */}
       {showAdmin && isAdmin && (
         <div style={adminOverlayStyle} dir="rtl">
           <div style={adminPanelStyle}>
-            <div style={{ ...topStyle, gap: '12px', flexWrap: 'wrap' }}>
+            <div style={{
+              ...topStyle,
+              gap: '12px',
+              flexWrap: 'wrap'
+            }}>
               <div>
-                <h2 style={{ color: '#c9a44c', margin: '0 0 6px' }}>
+                <h2 style={{
+                  color: '#c9a44c',
+                  margin: '0 0 6px'
+                }}>
                   لوحة إدارة MONYSHOP
                 </h2>
-                <small style={{ color: '#bbb' }}>إدارة الطلبات والمنتجات</small>
+
+                <small style={{ color: '#bbb' }}>
+                  إدارة الطلبات والمنتجات
+                </small>
               </div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button style={buttonStyle} onClick={() => { setAdminTab('orders'); loadAdminOrders() }}>
+
+              <div style={{
+                display: 'flex',
+                gap: '8px',
+                flexWrap: 'wrap'
+              }}>
+                <button
+                  style={buttonStyle}
+                  onClick={() => {
+                    setAdminTab('orders')
+                    loadAdminOrders()
+                  }}
+                >
                   الطلبات
                 </button>
-                <button style={buttonStyle} onClick={() => { setAdminTab('products'); loadAdminProducts() }}>
+
+                <button
+                  style={buttonStyle}
+                  onClick={() => {
+                    setAdminTab('products')
+                    loadAdminProducts()
+                  }}
+                >
                   المنتجات
                 </button>
+
                 <button
-                  style={{ ...buttonStyle, background: '#444', color: '#fff' }}
+                  style={{
+                    ...buttonStyle,
+                    background: '#444',
+                    color: '#fff'
+                  }}
                   onClick={() => setShowAdmin(false)}
                 >
                   إغلاق
@@ -896,104 +1216,450 @@ export default function App() {
               </div>
             </div>
 
-            {adminTab === 'orders' && <>
-            {adminBusy && <p style={{ textAlign: 'center' }}>جاري تحميل الطلبات...</p>}
-            {adminError && <p style={{ color: '#ff7777' }}>{adminError}</p>}
+            {adminTab === 'orders' && (
+              <>
+                {adminBusy && (
+                  <p style={{ textAlign: 'center' }}>
+                    جاري تحميل الطلبات...
+                  </p>
+                )}
 
-            {!adminBusy && !adminError && adminOrders.length === 0 && (
-              <p style={{ textAlign: 'center', marginTop: '35px' }}>
-                لا توجد طلبات حتى الآن.
-              </p>
+                {adminError && (
+                  <p style={{ color: '#ff7777' }}>{adminError}</p>
+                )}
+
+                {!adminBusy && !adminError && adminOrders.length === 0 && (
+                  <p style={{ textAlign: 'center', marginTop: '35px' }}>
+                    لا توجد طلبات حتى الآن.
+                  </p>
+                )}
+
+                <div style={{
+                  display: 'grid',
+                  gap: '16px',
+                  marginTop: '18px'
+                }}>
+                  {adminOrders.map(order => (
+                    <article
+                      key={order.id}
+                      style={adminOrderCardStyle}
+                    >
+                      <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap'
+                      }}>
+                        <strong style={{ color: '#c9a44c' }}>
+                          الطلب: {order.id}
+                        </strong>
+
+                        <strong>
+                          {Number(order.total || 0).toLocaleString('fr-FR')} دج
+                        </strong>
+                      </div>
+
+                      <p><strong>الزبون:</strong> {order.customer_name}</p>
+
+                      <p>
+                        <strong>الهاتف:</strong>{' '}
+                        <a
+                          href={`tel:${order.phone}`}
+                          style={{ color: '#c9a44c' }}
+                        >
+                          {order.phone}
+                        </a>
+                      </p>
+
+                      <p><strong>العنوان:</strong> {order.address}</p>
+
+                      <p>
+                        <strong>تاريخ الطلب:</strong>{' '}
+                        {order.created_at
+                          ? new Date(order.created_at).toLocaleString('fr-FR')
+                          : '—'}
+                      </p>
+
+                      <div style={{
+                        borderTop: '1px solid #444',
+                        paddingTop: '10px',
+                        marginTop: '10px'
+                      }}>
+                        <strong style={{ color: '#c9a44c' }}>
+                          المنتجات:
+                        </strong>
+
+                        {order.items.length === 0 ? (
+                          <p>لا توجد تفاصيل للمنتجات في هذا الطلب.</p>
+                        ) : (
+                          order.items.map(item => (
+                            <div
+                              key={item.id}
+                              style={{
+                                padding: '8px 0',
+                                borderBottom: '1px solid #333'
+                              }}
+                            >
+                              <div>
+                                {item.product_name} × {item.quantity}
+                              </div>
+
+                              <small style={{ color: '#bbb' }}>
+                                {item.selected_size
+                                  ? `المقاس: ${item.selected_size} `
+                                  : ''}
+                                {item.selected_color
+                                  ? `| اللون: ${item.selected_color} `
+                                  : ''}
+                                | سعر الوحدة: {Number(item.unit_price).toLocaleString('fr-FR')} دج
+                              </small>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                        marginTop: '14px'
+                      }}>
+                        <label htmlFor={`status-${order.id}`}>
+                          حالة الطلب:
+                        </label>
+
+                        <select
+                          id={`status-${order.id}`}
+                          value={order.status}
+                          onChange={e =>
+                            changeOrderStatus(order.id, e.target.value)
+                          }
+                          style={adminSelectStyle}
+                        >
+                          {[
+                            'جديد',
+                            'قيد التحضير',
+                            'تم الشحن',
+                            'مكتمل',
+                            'ملغى'
+                          ].map(status => (
+                            <option key={status} value={status}>
+                              {status}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </>
             )}
 
-            <div style={{ display: 'grid', gap: '16px', marginTop: '18px' }}>
-              {adminOrders.map(order => (
-                <article key={order.id} style={adminOrderCardStyle}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
-                    <strong style={{ color: '#c9a44c' }}>
-                      الطلب: {order.id}
-                    </strong>
-                    <strong>{Number(order.total || 0).toLocaleString('fr-FR')} دج</strong>
-                  </div>
-
-                  <p><strong>الزبون:</strong> {order.customer_name}</p>
-                  <p><strong>الهاتف:</strong> <a href={`tel:${order.phone}`} style={{ color: '#c9a44c' }}>{order.phone}</a></p>
-                  <p><strong>العنوان:</strong> {order.address}</p>
-                  <p><strong>تاريخ الطلب:</strong> {order.created_at ? new Date(order.created_at).toLocaleString('fr-FR') : '—'}</p>
-
-                  <div style={{ borderTop: '1px solid #444', paddingTop: '10px', marginTop: '10px' }}>
-                    <strong style={{ color: '#c9a44c' }}>المنتجات:</strong>
-                    {order.items.length === 0 ? (
-                      <p>لا توجد تفاصيل للمنتجات في هذا الطلب.</p>
-                    ) : (
-                      order.items.map(item => (
-                        <div key={item.id} style={{ padding: '8px 0', borderBottom: '1px solid #333' }}>
-                          <div>{item.product_name} × {item.quantity}</div>
-                          <small style={{ color: '#bbb' }}>
-                            {item.selected_size ? `المقاس: ${item.selected_size} ` : ''}
-                            {item.selected_color ? `| اللون: ${item.selected_color} ` : ''}
-                            | سعر الوحدة: {Number(item.unit_price).toLocaleString('fr-FR')} دج
-                          </small>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginTop: '14px' }}>
-                    <label htmlFor={`status-${order.id}`}>حالة الطلب:</label>
-                    <select
-                      id={`status-${order.id}`}
-                      value={order.status}
-                      onChange={e => changeOrderStatus(order.id, e.target.value)}
-                      style={adminSelectStyle}
-                    >
-                      {['جديد', 'قيد التحضير', 'تم الشحن', 'مكتمل', 'ملغى'].map(status => (
-                        <option key={status} value={status}>{status}</option>
-                      ))}
-                    </select>
-                  </div>
-                </article>
-              ))}
-            </div>
-            </>}
-
+            {/* إدارة المنتجات */}
             {adminTab === 'products' && (
               <div style={{ marginTop: '20px' }}>
-                <h3 style={{ color: '#c9a44c' }}>{editingProductId ? 'تعديل المنتج' : 'إضافة منتج جديد'}</h3>
-                <form onSubmit={saveProduct} style={productFormGridStyle}>
-                  <input style={inputStyle} placeholder="اسم المنتج *" value={productForm.name} onChange={e => setProductForm(p => ({ ...p, name: e.target.value }))} required />
-                  <input style={inputStyle} placeholder="السعر بالدينار *" type="number" min="0" step="0.01" value={productForm.price} onChange={e => setProductForm(p => ({ ...p, price: e.target.value }))} required />
-                  <input style={inputStyle} placeholder="القسم (مثلاً: ملابس) *" value={productForm.category} onChange={e => setProductForm(p => ({ ...p, category: e.target.value }))} required />
-                  <input style={inputStyle} placeholder="القسم الفرعي (اختياري)" value={productForm.subcategory} onChange={e => setProductForm(p => ({ ...p, subcategory: e.target.value }))} />
-                  <select style={adminSelectStyle} value={productForm.gender} onChange={e => setProductForm(p => ({ ...p, gender: e.target.value }))}>
-                    <option value="رجالي">رجالي</option><option value="نسائي">نسائي</option><option value="أطفال">أطفال</option><option value="للجميع">للجميع</option>
+                <h3 style={{ color: '#c9a44c' }}>
+                  {editingProductId ? 'تعديل المنتج' : 'إضافة منتج جديد'}
+                </h3>
+
+                <form
+                  onSubmit={saveProduct}
+                  style={productFormGridStyle}
+                >
+                  <input
+                    style={inputStyle}
+                    placeholder="اسم المنتج *"
+                    value={productForm.name}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        name: e.target.value
+                      }))
+                    }
+                    required
+                  />
+
+                  <input
+                    style={inputStyle}
+                    placeholder="السعر بالدينار *"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={productForm.price}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        price: e.target.value
+                      }))
+                    }
+                    required
+                  />
+
+                  <input
+                    style={inputStyle}
+                    placeholder="القسم (مثلاً: ملابس) *"
+                    value={productForm.category}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        category: e.target.value
+                      }))
+                    }
+                    required
+                  />
+
+                  <input
+                    style={inputStyle}
+                    placeholder="القسم الفرعي (اختياري)"
+                    value={productForm.subcategory}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        subcategory: e.target.value
+                      }))
+                    }
+                  />
+
+                  <select
+                    style={adminSelectStyle}
+                    value={productForm.gender}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        gender: e.target.value
+                      }))
+                    }
+                  >
+                    <option value="رجالي">رجالي</option>
+                    <option value="نسائي">نسائي</option>
+                    <option value="أطفال">أطفال</option>
+                    <option value="للجميع">للجميع</option>
                   </select>
-                  <input style={inputStyle} placeholder="المخزون المتوفر *" type="number" min="0" step="1" value={productForm.stock} onChange={e => setProductForm(p => ({ ...p, stock: e.target.value }))} required />
-                  <input style={inputStyle} placeholder="المقاسات مفصولة بفاصلة: S, M, L" value={productForm.sizes} onChange={e => setProductForm(p => ({ ...p, sizes: e.target.value }))} />
-                  <input style={inputStyle} placeholder="الألوان مفصولة بفاصلة: أسود, أبيض" value={productForm.colors} onChange={e => setProductForm(p => ({ ...p, colors: e.target.value }))} />
-                  <input style={{ ...inputStyle, gridColumn: '1 / -1' }} placeholder="رابط صورة المنتج (URL)" type="url" value={productForm.image_url} onChange={e => setProductForm(p => ({ ...p, image_url: e.target.value }))} />
-                  <textarea style={{ ...inputStyle, gridColumn: '1 / -1', minHeight: '85px' }} placeholder="وصف المنتج" value={productForm.description} onChange={e => setProductForm(p => ({ ...p, description: e.target.value }))} />
-                  <div style={{ display: 'flex', gap: '8px', gridColumn: '1 / -1', flexWrap: 'wrap' }}>
-                    <button type="submit" disabled={productBusy} style={buttonStyle}>{productBusy ? 'جاري الحفظ...' : editingProductId ? 'حفظ التعديلات' : 'إضافة المنتج'}</button>
-                    {editingProductId && <button type="button" style={{ ...buttonStyle, background: '#444', color: '#fff' }} onClick={resetProductForm}>إلغاء التعديل</button>}
+
+                  <input
+                    style={inputStyle}
+                    placeholder="المخزون المتوفر *"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={productForm.stock}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        stock: e.target.value
+                      }))
+                    }
+                    required
+                  />
+
+                  <input
+                    style={inputStyle}
+                    placeholder="المقاسات مفصولة بفاصلة: S, M, L"
+                    value={productForm.sizes}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        sizes: e.target.value
+                      }))
+                    }
+                  />
+
+                  <input
+                    style={inputStyle}
+                    placeholder="الألوان مفصولة بفاصلة: أسود, أبيض"
+                    value={productForm.colors}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        colors: e.target.value
+                      }))
+                    }
+                  />
+
+                  {/* اختيار صورة المنتج من الجهاز */}
+                  <div style={{
+                    gridColumn: '1 / -1',
+                    margin: '10px 0'
+                  }}>
+                    <label style={{
+                      display: 'block',
+                      marginBottom: '10px',
+                      color: '#c9a44c'
+                    }}>
+                      صورة المنتج من الهاتف أو الكمبيوتر
+                    </label>
+
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageChange}
+                      style={{
+                        ...inputStyle,
+                        background: '#292929',
+                        cursor: 'pointer'
+                      }}
+                    />
+
+                    {(imagePreview || productForm.image_url) && (
+                      <div style={{ marginTop: '12px' }}>
+                        <p>معاينة الصورة:</p>
+
+                        <img
+                          src={imagePreview || productForm.image_url}
+                          alt="معاينة المنتج"
+                          style={{
+                            width: '160px',
+                            height: '160px',
+                            objectFit: 'cover',
+                            borderRadius: '10px',
+                            border: '2px solid #c9a44c'
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    <small style={{ color: '#bbb' }}>
+                      اختر صورة JPG أو PNG أو WEBP بحجم أقصى 5 ميغابايت.
+                    </small>
+                  </div>
+
+                  <textarea
+                    style={{
+                      ...inputStyle,
+                      gridColumn: '1 / -1',
+                      minHeight: '85px'
+                    }}
+                    placeholder="وصف المنتج"
+                    value={productForm.description}
+                    onChange={e =>
+                      setProductForm(p => ({
+                        ...p,
+                        description: e.target.value
+                      }))
+                    }
+                  />
+
+                  <div style={{
+                    display: 'flex',
+                    gap: '8px',
+                    gridColumn: '1 / -1',
+                    flexWrap: 'wrap'
+                  }}>
+                    <button
+                      type="submit"
+                      disabled={productBusy}
+                      style={buttonStyle}
+                    >
+                      {productBusy
+                        ? 'جاري الحفظ والرفع...'
+                        : editingProductId
+                          ? 'حفظ التعديلات'
+                          : 'إضافة المنتج'}
+                    </button>
+
+                    {editingProductId && (
+                      <button
+                        type="button"
+                        style={{
+                          ...buttonStyle,
+                          background: '#444',
+                          color: '#fff'
+                        }}
+                        onClick={resetProductForm}
+                      >
+                        إلغاء التعديل
+                      </button>
+                    )}
                   </div>
                 </form>
 
-                <h3 style={{ color: '#c9a44c', marginTop: '28px' }}>قائمة المنتجات</h3>
-                {productBusy && <p>جاري تحميل المنتجات...</p>}
-                {!productBusy && adminProducts.length === 0 && <p>لا توجد منتجات.</p>}
+                <h3 style={{
+                  color: '#c9a44c',
+                  marginTop: '28px'
+                }}>
+                  قائمة المنتجات
+                </h3>
+
+                {productBusy && (
+                  <p>جاري تحميل المنتجات...</p>
+                )}
+
+                {!productBusy && adminProducts.length === 0 && (
+                  <p>لا توجد منتجات.</p>
+                )}
+
                 <div style={{ display: 'grid', gap: '12px' }}>
                   {adminProducts.map(product => (
-                    <article key={product.id} style={adminOrderCardStyle}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                    <article
+                      key={product.id}
+                      style={adminOrderCardStyle}
+                    >
+                      <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap'
+                      }}>
                         <strong>{product.name}</strong>
-                        <strong style={{ color: '#c9a44c' }}>{Number(product.price || 0).toLocaleString('fr-FR')} دج</strong>
+
+                        <strong style={{ color: '#c9a44c' }}>
+                          {Number(product.price || 0).toLocaleString('fr-FR')} دج
+                        </strong>
                       </div>
-                      <p>القسم: {product.category || '—'} | المخزون: {product.stock ?? 0}</p>
-                      <p style={{ color: product.is_active ? '#8bd49b' : '#ff9999' }}>{product.is_active ? 'ظاهر في المتجر' : 'مخفي'}</p>
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <button type="button" style={buttonStyle} onClick={() => editProduct(product)}>تعديل</button>
-                        {product.is_active && <button type="button" style={{ ...buttonStyle, background: '#a83232', color: '#fff' }} onClick={() => deactivateProduct(product)}>إخفاء من المتجر</button>}
+
+                      {product.image_url && (
+                        <img
+                          src={product.image_url}
+                          alt={product.name}
+                          style={{
+                            width: '90px',
+                            height: '90px',
+                            objectFit: 'cover',
+                            borderRadius: '8px',
+                            marginTop: '10px'
+                          }}
+                        />
+                      )}
+
+                      <p>
+                        القسم: {product.category || '—'}
+                        {' | '}
+                        المخزون: {product.stock ?? 0}
+                      </p>
+
+                      <p style={{
+                        color: product.is_active ? '#8bd49b' : '#ff9999'
+                      }}>
+                        {product.is_active ? 'ظاهر في المتجر' : 'مخفي'}
+                      </p>
+
+                      <div style={{
+                        display: 'flex',
+                        gap: '8px',
+                        flexWrap: 'wrap'
+                      }}>
+                        <button
+                          type="button"
+                          style={buttonStyle}
+                          onClick={() => editProduct(product)}
+                        >
+                          تعديل
+                        </button>
+
+                        {product.is_active && (
+                          <button
+                            type="button"
+                            style={{
+                              ...buttonStyle,
+                              background: '#a83232',
+                              color: '#fff'
+                            }}
+                            onClick={() => deactivateProduct(product)}
+                          >
+                            إخفاء من المتجر
+                          </button>
+                        )}
                       </div>
                     </article>
                   ))}
@@ -1006,17 +1672,24 @@ export default function App() {
 
       {/* نموذج معلومات الزبون */}
       {showCheckout && (
-        <div onClick={() => setShowCheckout(false)} style={centerOverlayStyle}>
+        <div
+          onClick={() => setShowCheckout(false)}
+          style={centerOverlayStyle}
+        >
           <form
             onSubmit={submitOrder}
             onClick={e => e.stopPropagation()}
             style={loginPanelStyle}
             dir="rtl"
           >
-            <h2 style={{ color: '#c9a44c' }}>معلومات الزبون</h2>
+            <h2 style={{ color: '#c9a44c' }}>
+              معلومات الزبون
+            </h2>
+
             <p>يرجى إدخال معلوماتك لإتمام الطلب.</p>
 
             <label>الاسم الكامل</label>
+
             <input
               style={inputStyle}
               value={customerName}
@@ -1026,6 +1699,7 @@ export default function App() {
             />
 
             <label>رقم الهاتف</label>
+
             <input
               style={inputStyle}
               type="tel"
@@ -1036,8 +1710,12 @@ export default function App() {
             />
 
             <label>عنوان المنزل بالتفصيل</label>
+
             <textarea
-              style={{ ...inputStyle, minHeight: '90px' }}
+              style={{
+                ...inputStyle,
+                minHeight: '90px'
+              }}
               value={address}
               onChange={e => setAddress(e.target.value)}
               placeholder="الولاية، البلدية، الحي، الشارع..."
@@ -1051,9 +1729,15 @@ export default function App() {
             <button
               type="submit"
               disabled={orderBusy}
-              style={{ ...buttonStyle, width: '100%', marginTop: '12px' }}
+              style={{
+                ...buttonStyle,
+                width: '100%',
+                marginTop: '12px'
+              }}
             >
-              {orderBusy ? 'جاري إرسال الطلب...' : 'تأكيد وإرسال الطلب'}
+              {orderBusy
+                ? 'جاري إرسال الطلب...'
+                : 'تأكيد وإرسال الطلب'}
             </button>
 
             <button
@@ -1172,7 +1856,6 @@ const adminSelectStyle = {
   color: '#fff',
   fontSize: '15px'
 }
-
 
 const productFormGridStyle = {
   display: 'grid',
