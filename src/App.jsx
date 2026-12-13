@@ -4,7 +4,6 @@ import { supabase } from './supabase'
 
 function getOptions(value) {
   if (!value) return []
-
   if (Array.isArray(value)) return value
 
   if (typeof value === 'string') {
@@ -27,6 +26,7 @@ export default function App() {
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [category, setCategory] = useState('الكل')
+
   const [cart, setCart] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('monyshop_cart') || '[]')
@@ -34,9 +34,20 @@ export default function App() {
       return []
     }
   })
+
   const [selectedOptions, setSelectedOptions] = useState({})
   const [showCart, setShowCart] = useState(false)
   const [loading, setLoading] = useState(true)
+
+  // تسجيل الدخول
+  const [user, setUser] = useState(null)
+  const [showLogin, setShowLogin] = useState(false)
+  const [email, setEmail] = useState('')
+  const [token, setToken] = useState('')
+  const [otpSent, setOtpSent] = useState(false)
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
 
   useEffect(() => {
     async function loadStore() {
@@ -61,17 +72,33 @@ export default function App() {
     loadStore()
   }, [])
 
+  // متابعة حالة تسجيل الدخول
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user || null)
+    })
+
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user || null)
+    })
+
+    return () => subscription.unsubscribe()
+  }, [])
+
   useEffect(() => {
     localStorage.setItem('monyshop_cart', JSON.stringify(cart))
   }, [cart])
 
   useEffect(() => {
-    document.body.style.overflow = showCart ? 'hidden' : ''
+    document.body.style.overflow =
+      showCart || showLogin ? 'hidden' : ''
 
     return () => {
       document.body.style.overflow = ''
     }
-  }, [showCart])
+  }, [showCart, showLogin])
 
   const filteredProducts = category === 'الكل'
     ? products
@@ -149,6 +176,84 @@ export default function App() {
     setCart(previous => previous.filter(item => item.key !== key))
   }
 
+  // إرسال رمز التحقق إلى البريد
+  async function sendOtp() {
+    setAuthError('')
+    setAuthMessage('')
+
+    const cleanEmail = email.trim().toLowerCase()
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setAuthError('يرجى إدخال بريد إلكتروني صحيح.')
+      return
+    }
+
+    setAuthBusy(true)
+
+    const { error } = await supabase.auth.signInWithOtp({
+      email: cleanEmail,
+      options: {
+        shouldCreateUser: true
+      }
+    })
+
+    setAuthBusy(false)
+
+    if (error) {
+      setAuthError(error.message)
+      return
+    }
+
+    setEmail(cleanEmail)
+    setOtpSent(true)
+    setAuthMessage('تم إرسال رمز التحقق إلى بريدك الإلكتروني.')
+  }
+
+  // التحقق من الرمز
+  async function verifyOtp() {
+    setAuthError('')
+    setAuthMessage('')
+
+    if (!token.trim()) {
+      setAuthError('يرجى إدخال رمز التحقق.')
+      return
+    }
+
+    setAuthBusy(true)
+
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token: token.trim(),
+      type: 'email'
+    })
+
+    setAuthBusy(false)
+
+    if (error) {
+      setAuthError(error.message)
+      return
+    }
+
+    setUser(data.user)
+    setShowLogin(false)
+    setOtpSent(false)
+    setToken('')
+    setAuthMessage('')
+    alert('تم تسجيل الدخول بنجاح!')
+  }
+
+  async function signOut() {
+    const { error } = await supabase.auth.signOut()
+
+    if (error) {
+      alert(error.message)
+      return
+    }
+
+    setUser(null)
+    alert('تم تسجيل الخروج.')
+  }
+
   const buttonStyle = {
     background: '#c9a44c',
     color: '#111',
@@ -159,6 +264,18 @@ export default function App() {
     fontWeight: 'bold'
   }
 
+  const inputStyle = {
+    width: '100%',
+    padding: '13px',
+    margin: '10px 0',
+    borderRadius: '7px',
+    border: '1px solid #777',
+    background: '#222',
+    color: '#fff',
+    boxSizing: 'border-box',
+    fontSize: '16px'
+  }
+
   return (
     <div className="app" dir="rtl">
 
@@ -167,15 +284,54 @@ export default function App() {
           MONY<span>SHOP</span>
         </div>
 
-        <button
-          type="button"
-          className="cart"
-          onClick={() => setShowCart(true)}
-          style={{ cursor: 'pointer' }}
-        >
-          🛒 السلة ({cartCount})
-        </button>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          flexWrap: 'wrap'
+        }}>
+          {user ? (
+            <button
+              type="button"
+              onClick={signOut}
+              style={buttonStyle}
+            >
+              تسجيل الخروج
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthError('')
+                setAuthMessage('')
+                setShowLogin(true)
+              }}
+              style={buttonStyle}
+            >
+              تسجيل الدخول
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="cart"
+            onClick={() => setShowCart(true)}
+            style={{ cursor: 'pointer' }}
+          >
+            🛒 السلة ({cartCount})
+          </button>
+        </div>
       </header>
+
+      {user && (
+        <p style={{
+          textAlign: 'center',
+          color: '#c9a44c',
+          padding: '8px'
+        }}>
+          مرحباً بك: {user.email}
+        </p>
+      )}
 
       <main>
         <section className="hero">
@@ -294,6 +450,145 @@ export default function App() {
           )}
         </section>
       </main>
+
+      {/* نافذة تسجيل الدخول */}
+      {showLogin && (
+        <div
+          onClick={() => setShowLogin(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.85)',
+            zIndex: 100000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '15px'
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            dir="rtl"
+            style={{
+              width: 'min(400px, 100%)',
+              background: '#151515',
+              color: '#fff',
+              padding: '25px',
+              borderRadius: '12px',
+              boxSizing: 'border-box',
+              border: '1px solid #c9a44c'
+            }}
+          >
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <h2 style={{ color: '#c9a44c' }}>
+                تسجيل الدخول
+              </h2>
+
+              <button
+                type="button"
+                onClick={() => setShowLogin(false)}
+                style={buttonStyle}
+              >
+                ✕
+              </button>
+            </div>
+
+            <p>أدخل بريدك الإلكتروني وسنرسل لك رمز التحقق.</p>
+
+            <label>البريد الإلكتروني</label>
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="example@gmail.com"
+              style={inputStyle}
+              disabled={otpSent || authBusy}
+            />
+
+            {otpSent && (
+              <>
+                <label>رمز التحقق</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={token}
+                  onChange={e => setToken(e.target.value)}
+                  placeholder="أدخل الرمز الذي وصلك"
+                  style={inputStyle}
+                  disabled={authBusy}
+                />
+              </>
+            )}
+
+            {authError && (
+              <p style={{ color: '#ff7777' }}>
+                {authError}
+              </p>
+            )}
+
+            {authMessage && (
+              <p style={{ color: '#c9a44c' }}>
+                {authMessage}
+              </p>
+            )}
+
+            {!otpSent ? (
+              <button
+                type="button"
+                onClick={sendOtp}
+                disabled={authBusy}
+                style={{
+                  ...buttonStyle,
+                  width: '100%',
+                  marginTop: '12px',
+                  opacity: authBusy ? 0.6 : 1
+                }}
+              >
+                {authBusy ? 'جاري الإرسال...' : 'إرسال رمز التحقق'}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={verifyOtp}
+                  disabled={authBusy}
+                  style={{
+                    ...buttonStyle,
+                    width: '100%',
+                    marginTop: '12px',
+                    opacity: authBusy ? 0.6 : 1
+                  }}
+                >
+                  {authBusy ? 'جاري التحقق...' : 'تأكيد الرمز والدخول'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpSent(false)
+                    setToken('')
+                    setAuthError('')
+                    setAuthMessage('')
+                  }}
+                  style={{
+                    ...buttonStyle,
+                    width: '100%',
+                    marginTop: '10px',
+                    background: '#444',
+                    color: '#fff'
+                  }}
+                >
+                  تغيير البريد الإلكتروني
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* نافذة السلة */}
       {showCart && (
