@@ -910,8 +910,9 @@ export default function App() {
           alt="MONYSHOP"
           className="logo-image"
           onError={e => {
-            e.currentTarget.style.display = 'none'
-          }}
+  e.currentTarget.onerror = null
+  e.currentTarget.src = '/images/no-image.png'
+}}
         />
 
         <div style={{
