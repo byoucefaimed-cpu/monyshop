@@ -905,13 +905,39 @@ export default function App() {
     <div className="app" dir="rtl">
 
       <header className="header">
-        <img
-          src="/images/logo.png"
-          alt="MONYSHOP"
-          className="logo-image"
+        <div>
+  {images.length > 0 ? (
+    <>
+      <img
+        src={images[activeIndex] || images[0]}
+        alt={product.name}
+        className="product-image"
+        loading="lazy"
+        onError={e => {
+          e.currentTarget.style.display = 'none'
+          e.currentTarget.nextElementSibling.style.display = 'flex'
+        }}
+      />
+      <div
+        className="product-image"
+        style={{
+          display: 'none',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '40px'
+        }}
+      >
+        🛍️
+      </div>
+    </>
+  ) : (
+    <div className="product-image">🛍️</div>
+  )}
+</div>
           onError={e => {
-  e.currentTarget.onerror = null
-  e.currentTarget.src = '/images/no-image.png'
+  e.currentTarget.style.display = 'none'
+  const placeholder = e.currentTarget.nextElementSibling
+  if (placeholder) placeholder.style.display = 'flex'
 }}
         />
 
