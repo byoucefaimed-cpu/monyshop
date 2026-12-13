@@ -2,7 +2,27 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 
-// تحويل المقاسات والألوان إلى مصفوفة
+// تحويل المقاسات والألوان والصور إلى مصفوفة
+function getOptions(value) {
+  if (!value) return []
+
+  if (Array.isArray(value)) return value
+
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value)
+      if (Array.isArray(parsed)) return parsed
+    } catch {
+      return value
+        .replace(/^\{|\}$/g, '')
+        .split(',')
+        .map(item => item.trim().replace(/^["']|["']$/g, ''))
+        .filter(Boolean)
+    }
+  }
+
+  return []
+}
 
 // تحويل روابط الصور إلى روابط قابلة للعرض
 function normalizeImageUrl(value) {
@@ -10,21 +30,21 @@ function normalizeImageUrl(value) {
 
   let image = value.trim().replace(/^["']|["']$/g, '')
 
-  // رابط كامل أو صورة محلية
+  // روابط الإنترنت والصور المؤقتة
   if (/^(https?:\/\/|data:|blob:)/i.test(image)) {
     return image
   }
 
+  // الصور الموجودة داخل public
   if (image.startsWith('/')) {
     return image
   }
 
-  // صور الموقع داخل public/images
   if (image.startsWith('images/')) {
     return `/${image}`
   }
 
-  // إزالة اسم Bucket إذا كان موجوداً في المسار
+  // إزالة اسم Bucket إذا كان موجوداً
   image = image
     .replace(/^product-images\//, '')
     .replace(/^\/+/, '')
@@ -42,39 +62,14 @@ function normalizeImageUrl(value) {
 function getProductImages(product) {
   if (!product) return []
 
-  const additionalImages = getOptions(product.image_urls)
-
   const images = [
     product.image_url,
-    ...additionalImages
+    ...getOptions(product.image_urls)
   ]
     .map(normalizeImageUrl)
     .filter(Boolean)
 
   return [...new Set(images)]
-}
-
-
-  // مسارات صور Supabase Storage
-  const filePath = image
-    .replace(/^product-images\//, '')
-    .replace(/^\/+/, '')
-
-  const { data } = supabase.storage
-    .from('product-images')
-    .getPublicUrl(filePath)
-
-  return data?.publicUrl || ''
-}
-
-// الحصول على صور المنتج بعد إصلاح روابطها
-function getProductImages(product) {
-  if (!product) return []
-
-  return [...new Set([
-    normalizeImageUrl(product.image_url),
-    ...getOptions(product.image_urls).map(normalizeImageUrl)
-  ].filter(Boolean))]
 }
 
 export default function App() {
@@ -124,13 +119,12 @@ export default function App() {
   const [productBusy, setProductBusy] = useState(false)
   const [editingProductId, setEditingProductId] = useState(null)
 
-  // حالات معرض الصور
+  // حالات الصور
   const [selectedImages, setSelectedImages] = useState([])
   const [imagePreviews, setImagePreviews] = useState([])
   const [existingImageUrls, setExistingImageUrls] = useState([])
   const [activeProductImages, setActiveProductImages] = useState({})
 
-  // الاحتفاظ بروابط المعاينة المؤقتة حتى لا يتم حذفها مبكراً
   const previewUrlsRef = useRef([])
 
   const [productForm, setProductForm] = useState({
@@ -146,7 +140,10 @@ export default function App() {
     stock: '0'
   })
 
+  // تحميل المنتجات
   useEffect(() => {
+    let mounted = true
+
     async function loadStore() {
       const { data, error } = await supabase
         .from('products')
@@ -154,8 +151,10 @@ export default function App() {
         .eq('is_active', true)
         .order('created_at', { ascending: false })
 
+      if (!mounted) return
+
       if (error) {
-        console.error(error.message)
+        console.error('Load products error:', error.message)
       } else {
         setProducts(data || [])
         setCategories([
@@ -167,11 +166,20 @@ export default function App() {
     }
 
     loadStore()
+
+    return () => {
+      mounted = false
+    }
   }, [])
 
+  // متابعة تسجيل الدخول
   useEffect(() => {
+    let mounted = true
+
     supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user || null)
+      if (mounted) {
+        setUser(data.session?.user || null)
+      }
     })
 
     const {
@@ -191,23 +199,30 @@ export default function App() {
       }
     })
 
-    return () => subscription.unsubscribe()
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
   }, [pendingCheckout])
 
+  // حفظ السلة
   useEffect(() => {
     localStorage.setItem('monyshop_cart', JSON.stringify(cart))
   }, [cart])
 
+  // منع تمرير الصفحة عند فتح النوافذ
   useEffect(() => {
     document.body.style.overflow =
-      showCart || showLogin || showCheckout || showAdmin ? 'hidden' : ''
+      showCart || showLogin || showCheckout || showAdmin
+        ? 'hidden'
+        : ''
 
     return () => {
       document.body.style.overflow = ''
     }
   }, [showCart, showLogin, showCheckout, showAdmin])
 
-  // تحرير جميع المعاينات عند مغادرة الصفحة فقط
+  // تحرير روابط الصور المؤقتة عند مغادرة الصفحة
   useEffect(() => {
     return () => {
       previewUrlsRef.current.forEach(url => {
@@ -223,12 +238,14 @@ export default function App() {
     : products.filter(p => p.category === category)
 
   const cartCount = cart.reduce(
-    (sum, item) => sum + item.quantity, 0
+    (sum, item) => sum + item.quantity,
+    0
   )
 
   const cartTotal = cart.reduce(
     (sum, item) =>
-      sum + Number(item.product.price || 0) * item.quantity, 0
+      sum + Number(item.product.price || 0) * item.quantity,
+    0
   )
 
   const buttonStyle = {
@@ -253,13 +270,18 @@ export default function App() {
     fontSize: '16px'
   }
 
+  // تغيير المقاس أو اللون
   function updateOption(id, field, value) {
     setSelectedOptions(previous => ({
       ...previous,
-      [id]: { ...previous[id], [field]: value }
+      [id]: {
+        ...previous[id],
+        [field]: value
+      }
     }))
   }
 
+  // إضافة منتج إلى السلة
   function addToCart(product) {
     const sizes = getOptions(product.sizes)
     const colors = getOptions(product.colors)
@@ -280,25 +302,30 @@ export default function App() {
         )
       }
 
-      return [...previous, {
-        key,
-        product,
-        selectedSize: size,
-        selectedColor: color,
-        quantity: 1
-      }]
+      return [
+        ...previous,
+        {
+          key,
+          product,
+          selectedSize: size,
+          selectedColor: color,
+          quantity: 1
+        }
+      ]
     })
 
     setShowCart(true)
   }
 
   function changeQuantity(key, amount) {
-    setCart(previous => previous
-      .map(item => item.key === key
-        ? { ...item, quantity: item.quantity + amount }
-        : item
-      )
-      .filter(item => item.quantity > 0)
+    setCart(previous =>
+      previous
+        .map(item =>
+          item.key === key
+            ? { ...item, quantity: item.quantity + amount }
+            : item
+        )
+        .filter(item => item.quantity > 0)
     )
   }
 
@@ -306,6 +333,7 @@ export default function App() {
     setCart(previous => previous.filter(item => item.key !== key))
   }
 
+  // الدخول برابط البريد للحسابات القديمة
   async function sendOneTimeLink() {
     setAuthError('')
     setAuthMessage('')
@@ -338,6 +366,7 @@ export default function App() {
     }
   }
 
+  // تسجيل الدخول وإنشاء الحساب وتعيين كلمة المرور
   async function handlePasswordAuth() {
     setAuthError('')
     setAuthMessage('')
@@ -369,6 +398,7 @@ export default function App() {
         setAuthMessage(
           'تم تعيين كلمة المرور بنجاح. يمكنك استعمالها في المرات القادمة.'
         )
+
         setPassword('')
         setConfirmPassword('')
       } else if (authMode === 'signup') {
@@ -412,6 +442,7 @@ export default function App() {
     }
   }
 
+  // تحميل طلبات الإدارة
   async function loadAdminOrders() {
     if (!isAdmin) {
       setAdminError('ليس لديك صلاحية الدخول إلى لوحة الإدارة.')
@@ -457,6 +488,7 @@ export default function App() {
     }
   }
 
+  // تحميل منتجات الإدارة
   async function loadAdminProducts() {
     if (!isAdmin) return
 
@@ -486,6 +518,7 @@ export default function App() {
     previewUrlsRef.current = []
   }
 
+  // إعادة نموذج المنتج إلى حالته الأصلية
   function resetProductForm() {
     clearImagePreviews()
 
@@ -508,6 +541,7 @@ export default function App() {
     })
   }
 
+  // تعديل منتج موجود
   function editProduct(product) {
     clearImagePreviews()
 
@@ -568,7 +602,6 @@ export default function App() {
 
     const previews = files.map(file => URL.createObjectURL(file))
 
-    // حفظ الروابط حتى لا يتم تحريرها عند تحديث الحالة
     previewUrlsRef.current = [
       ...previewUrlsRef.current,
       ...previews
@@ -605,7 +638,7 @@ export default function App() {
     )
   }
 
-  // إضافة منتج أو تعديله مع رفع عدة صور
+  // إضافة منتج أو تعديله ورفع الصور إلى Supabase
   async function saveProduct(e) {
     e.preventDefault()
 
@@ -674,7 +707,7 @@ export default function App() {
         uploadedUrls.push(publicData.publicUrl)
       }
 
-      // إذا لم توجد صورة رئيسية، استخدم أول صورة مرفوعة
+      // استخدام أول صورة مرفوعة كصورة رئيسية عند عدم وجود صورة رئيسية
       if (!imageUrl && uploadedUrls.length > 0) {
         imageUrl = uploadedUrls.shift()
       }
@@ -705,12 +738,14 @@ export default function App() {
       }
 
       const query = editingProductId
-        ? supabase.from('products')
+        ? supabase
+            .from('products')
             .update(payload)
             .eq('id', editingProductId)
             .select()
             .single()
-        : supabase.from('products')
+        : supabase
+            .from('products')
             .insert(payload)
             .select()
             .single()
@@ -719,14 +754,16 @@ export default function App() {
 
       if (error) throw error
 
-      setAdminProducts(previous => editingProductId
-        ? previous.map(item => item.id === data.id ? data : item)
-        : [data, ...previous]
+      setAdminProducts(previous =>
+        editingProductId
+          ? previous.map(item => item.id === data.id ? data : item)
+          : [data, ...previous]
       )
 
-      setProducts(previous => editingProductId
-        ? previous.map(item => item.id === data.id ? data : item)
-        : [data, ...previous]
+      setProducts(previous =>
+        editingProductId
+          ? previous.map(item => item.id === data.id ? data : item)
+          : [data, ...previous]
       )
 
       setCategories(previous =>
@@ -735,11 +772,11 @@ export default function App() {
 
       resetProductForm()
 
-      alert(editingProductId
-        ? 'تم تعديل المنتج بنجاح.'
-        : 'تمت إضافة المنتج بنجاح.'
+      alert(
+        editingProductId
+          ? 'تم تعديل المنتج بنجاح.'
+          : 'تمت إضافة المنتج بنجاح.'
       )
-
     } catch (error) {
       console.error('Save product error:', error)
       alert('تعذر حفظ المنتج: ' + (error.message || 'حدث خطأ'))
@@ -748,6 +785,7 @@ export default function App() {
     }
   }
 
+  // إخفاء منتج دون حذفه
   async function deactivateProduct(product) {
     if (!isAdmin) return
 
@@ -770,11 +808,13 @@ export default function App() {
       return
     }
 
-    setAdminProducts(previous => previous.map(item =>
-      item.id === product.id
-        ? { ...item, is_active: false }
-        : item
-    ))
+    setAdminProducts(previous =>
+      previous.map(item =>
+        item.id === product.id
+          ? { ...item, is_active: false }
+          : item
+      )
+    )
 
     setProducts(previous =>
       previous.filter(item => item.id !== product.id)
@@ -783,6 +823,7 @@ export default function App() {
     alert('تم إخفاء المنتج من المتجر.')
   }
 
+  // تغيير حالة الطلب
   async function changeOrderStatus(orderId, newStatus) {
     if (!isAdmin) {
       alert('ليس لديك صلاحية تغيير حالة الطلب.')
@@ -801,13 +842,16 @@ export default function App() {
       return
     }
 
-    setAdminOrders(previous => previous.map(order =>
-      order.id === orderId
-        ? { ...order, status: data.status }
-        : order
-    ))
+    setAdminOrders(previous =>
+      previous.map(order =>
+        order.id === orderId
+          ? { ...order, status: data.status }
+          : order
+      )
+    )
   }
 
+  // تسجيل الخروج
   async function signOut() {
     const { error } = await supabase.auth.signOut()
 
@@ -815,10 +859,12 @@ export default function App() {
       alert(error.message)
     } else {
       setUser(null)
+      setShowAdmin(false)
       alert('تم تسجيل الخروج.')
     }
   }
 
+  // بدء عملية الشراء
   function startCheckout() {
     if (cart.length === 0) {
       alert('السلة فارغة.')
@@ -835,6 +881,7 @@ export default function App() {
     setShowCheckout(true)
   }
 
+  // إرسال الطلب عبر RPC
   async function submitOrder(e) {
     e.preventDefault()
 
@@ -848,7 +895,11 @@ export default function App() {
       return
     }
 
-    if (!customerName.trim() || !phone.trim() || !address.trim()) {
+    if (
+      !customerName.trim() ||
+      !phone.trim() ||
+      !address.trim()
+    ) {
       alert('يرجى ملء جميع المعلومات.')
       return
     }
@@ -892,6 +943,7 @@ export default function App() {
       )
     } catch (error) {
       console.error('Order error:', error)
+
       alert(
         'لم نتمكن من حفظ الطلب: ' +
         (error.message || 'حدث خطأ غير معروف')
@@ -904,47 +956,24 @@ export default function App() {
   return (
     <div className="app" dir="rtl">
 
+      {/* الهيدر والشعار */}
       <header className="header">
-        <div>
-  {images.length > 0 ? (
-    <>
-      <img
-        src={images[activeIndex] || images[0]}
-        alt={product.name}
-        className="product-image"
-        loading="lazy"
-        onError={e => {
-          e.currentTarget.style.display = 'none'
-          e.currentTarget.nextElementSibling.style.display = 'flex'
-        }}
-      />
-      <div
-        className="product-image"
-        style={{
-          display: 'none',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: '40px'
-        }}
-      >
-        🛍️
-      </div>
-    </>
-  ) : (
-    <div className="product-image">🛍️</div>
-  )}
-</div>
-          onError={e => {
-  e.currentTarget.style.display = 'none'
-  const placeholder = e.currentTarget.nextElementSibling
-  if (placeholder) placeholder.style.display = 'flex'
-}}
-        />
+        <div className="header-logo">
+          <img
+            src="/images/logo.png"
+            alt="MONYSHOP"
+            className="logo-image"
+            onError={e => {
+              e.currentTarget.style.display = 'none'
+            }}
+          />
+        </div>
 
         <div style={{
           display: 'flex',
           gap: '10px',
-          flexWrap: 'wrap'
+          flexWrap: 'wrap',
+          alignItems: 'center'
         }}>
           {user ? (
             <>
@@ -973,7 +1002,10 @@ export default function App() {
                 </button>
               )}
 
-              <button style={buttonStyle} onClick={signOut}>
+              <button
+                style={buttonStyle}
+                onClick={signOut}
+              >
                 تسجيل الخروج
               </button>
             </>
@@ -1006,15 +1038,18 @@ export default function App() {
       )}
 
       <main>
+        {/* الواجهة الرئيسية */}
         <section className="hero">
           <p className="gold">WELCOME TO MONYSHOP</p>
           <h1>أناقتك تبدأ من هنا</h1>
           <p>اكتشف أحدث الملابس والأحذية والعطور</p>
+
           <a href="#products" className="hero-button">
             تسوق الآن
           </a>
         </section>
 
+        {/* الأقسام */}
         <section className="categories">
           <h2>تسوق حسب القسم</h2>
 
@@ -1038,6 +1073,7 @@ export default function App() {
           </div>
         </section>
 
+        {/* المنتجات */}
         <section className="products" id="products">
           <h2>منتجاتنا</h2>
 
@@ -1052,6 +1088,7 @@ export default function App() {
                 const colors = getOptions(product.colors)
                 const options = selectedOptions[product.id] || {}
                 const images = getProductImages(product)
+
                 const activeIndex = Math.min(
                   activeProductImages[product.id] || 0,
                   Math.max(images.length - 1, 0)
@@ -1063,22 +1100,45 @@ export default function App() {
                     key={product.id}
                   >
                     <div>
+                      {/* الصورة الرئيسية */}
                       {images.length > 0 ? (
-                        <img
-                          src={images[activeIndex] || images[0]}
-                          alt={product.name}
-                          className="product-image"
-                          loading="lazy"
-                          onError={e => {
-                            e.currentTarget.style.display = 'none'
-                          }}
-                        />
+                        <>
+                          <img
+                            src={images[activeIndex] || images[0]}
+                            alt={product.name}
+                            className="product-image"
+                            loading="lazy"
+                            onError={e => {
+                              e.currentTarget.style.display = 'none'
+
+                              const placeholder =
+                                e.currentTarget.nextElementSibling
+
+                              if (placeholder) {
+                                placeholder.style.display = 'flex'
+                              }
+                            }}
+                          />
+
+                          <div
+                            className="product-image"
+                            style={{
+                              display: 'none',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: '40px'
+                            }}
+                          >
+                            🛍️
+                          </div>
+                        </>
                       ) : (
                         <div className="product-image">
                           🛍️
                         </div>
                       )}
 
+                      {/* الصور المصغرة */}
                       {images.length > 1 && (
                         <div style={{
                           display: 'flex',
@@ -1402,9 +1462,11 @@ export default function App() {
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   style={inputStyle}
-                  autoComplete={authMode === 'signup'
-                    ? 'new-password'
-                    : 'current-password'}
+                  autoComplete={
+                    authMode === 'signup'
+                      ? 'new-password'
+                      : 'current-password'
+                  }
                 />
 
                 {authMode === 'signup' && (
@@ -1526,6 +1588,7 @@ export default function App() {
               </div>
             </div>
 
+            {/* الطلبات */}
             {adminTab === 'orders' && (
               <>
                 {adminBusy && (
@@ -1540,7 +1603,8 @@ export default function App() {
                   </p>
                 )}
 
-                {!adminBusy && !adminError &&
+                {!adminBusy &&
+                  !adminError &&
                   adminOrders.length === 0 && (
                     <p style={{
                       textAlign: 'center',
@@ -1609,7 +1673,7 @@ export default function App() {
                           المنتجات:
                         </strong>
 
-                        {order.items.length === 0 ? (
+                        {!order.items || order.items.length === 0 ? (
                           <p>
                             لا توجد تفاصيل للمنتجات في هذا الطلب.
                           </p>
@@ -1653,7 +1717,7 @@ export default function App() {
 
                         <select
                           id={`status-${order.id}`}
-                          value={order.status}
+                          value={order.status || 'جديد'}
                           onChange={e =>
                             changeOrderStatus(order.id, e.target.value)
                           }
@@ -1847,6 +1911,7 @@ export default function App() {
                               e.currentTarget.style.display = 'none'
                             }}
                           />
+
                           <small style={{
                             display: 'block',
                             color: '#c9a44c'
@@ -2155,6 +2220,7 @@ export default function App() {
         </div>
       )}
 
+      {/* الفوتر والشعار */}
       <footer>
         <img
           src="/images/logo.png"
@@ -2164,13 +2230,16 @@ export default function App() {
             e.currentTarget.style.display = 'none'
           }}
         />
+
         <p>كل الأناقة في مكان واحد</p>
+
         <small>© 2026 MONYSHOP - جميع الحقوق محفوظة</small>
       </footer>
     </div>
   )
 }
 
+// أنماط النوافذ
 const overlayStyle = {
   position: 'fixed',
   inset: 0,
