@@ -833,7 +833,11 @@ export default function App() {
     <div className="app" dir="rtl">
 
       <header className="header">
-        <div className="logo">MONY<span>SHOP</span></div>
+        <img
+  src="/images/logo.png"
+  alt="MONYSHOP"
+  className="logo-image"
+/>
 
         <div style={{
           display: 'flex',
@@ -2031,7 +2035,11 @@ export default function App() {
       )}
 
       <footer>
-        <div className="logo">MONY<span>SHOP</span></div>
+        <img
+  src="/images/logo.png"
+  alt="MONYSHOP"
+  className="logo-image"
+/>
         <p>كل الأناقة في مكان واحد</p>
         <small>© 2026 MONYSHOP - جميع الحقوق محفوظة</small>
       </footer>
