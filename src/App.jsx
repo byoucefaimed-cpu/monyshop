@@ -17,7 +17,17 @@ function getOptions(value) {
         .filter(Boolean)
     }
   }
+
   return []
+}
+
+function getProductImages(product) {
+  if (!product) return []
+
+  return [...new Set([
+    product.image_url,
+    ...getOptions(product.image_urls)
+  ].filter(Boolean))]
 }
 
 export default function App() {
@@ -67,9 +77,11 @@ export default function App() {
   const [productBusy, setProductBusy] = useState(false)
   const [editingProductId, setEditingProductId] = useState(null)
 
-  // حالات صورة المنتج
-  const [selectedImage, setSelectedImage] = useState(null)
-  const [imagePreview, setImagePreview] = useState('')
+  // حالات معرض الصور
+  const [selectedImages, setSelectedImages] = useState([])
+  const [imagePreviews, setImagePreviews] = useState([])
+  const [existingImageUrls, setExistingImageUrls] = useState([])
+  const [activeProductImages, setActiveProductImages] = useState({})
 
   const [productForm, setProductForm] = useState({
     name: '',
@@ -112,21 +124,22 @@ export default function App() {
       setUser(data.session?.user || null)
     })
 
-    const { data: { subscription } } =
-      supabase.auth.onAuthStateChange((event, session) => {
-        setUser(session?.user || null)
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      setUser(session?.user || null)
 
-        if (event === 'SIGNED_IN' && session?.user) {
-          setShowLogin(false)
-          setAuthMessage('')
+      if (event === 'SIGNED_IN' && session?.user) {
+        setShowLogin(false)
+        setAuthMessage('')
 
-          if (pendingCheckout) {
-            setPendingCheckout(false)
-            setShowCart(true)
-            setShowCheckout(true)
-          }
+        if (pendingCheckout) {
+          setPendingCheckout(false)
+          setShowCart(true)
+          setShowCheckout(true)
         }
-      })
+      }
+    })
 
     return () => subscription.unsubscribe()
   }, [pendingCheckout])
@@ -143,6 +156,15 @@ export default function App() {
       document.body.style.overflow = ''
     }
   }, [showCart, showLogin, showCheckout, showAdmin])
+
+  // تحرير روابط المعاينة المؤقتة عند مغادرة الصفحة
+  useEffect(() => {
+    return () => {
+      imagePreviews.forEach(url => {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+      })
+    }
+  }, [imagePreviews])
 
   const filteredProducts = category === 'الكل'
     ? products
@@ -258,7 +280,9 @@ export default function App() {
     if (error) {
       setAuthError(error.message)
     } else {
-      setAuthMessage('أرسلنا رابطاً لمرة واحدة. بعد الدخول افتح «تعيين كلمة المرور» لحفظ كلمة مرور دائمة.')
+      setAuthMessage(
+        'أرسلنا رابطاً لمرة واحدة. بعد الدخول افتح «تعيين كلمة المرور» لحفظ كلمة مرور دائمة.'
+      )
     }
   }
 
@@ -290,7 +314,9 @@ export default function App() {
 
         if (error) throw error
 
-        setAuthMessage('تم تعيين كلمة المرور بنجاح. يمكنك استعمالها في المرات القادمة.')
+        setAuthMessage(
+          'تم تعيين كلمة المرور بنجاح. يمكنك استعمالها في المرات القادمة.'
+        )
         setPassword('')
         setConfirmPassword('')
       } else if (authMode === 'signup') {
@@ -312,7 +338,9 @@ export default function App() {
           setShowLogin(false)
           setAuthMessage('تم إنشاء الحساب وتسجيل الدخول بنجاح.')
         } else {
-          setAuthMessage('تم إنشاء الحساب. تحقق من بريدك لتأكيده أول مرة، وبعدها استعمل البريد وكلمة المرور للدخول.')
+          setAuthMessage(
+            'تم إنشاء الحساب. تحقق من بريدك لتأكيده أول مرة، وبعدها استعمل البريد وكلمة المرور للدخول.'
+          )
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -397,10 +425,19 @@ export default function App() {
     setProductBusy(false)
   }
 
+  function clearImagePreviews() {
+    imagePreviews.forEach(url => {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    })
+  }
+
   function resetProductForm() {
+    clearImagePreviews()
+
     setEditingProductId(null)
-    setSelectedImage(null)
-    setImagePreview('')
+    setSelectedImages([])
+    setImagePreviews([])
+    setExistingImageUrls([])
 
     setProductForm({
       name: '',
@@ -417,9 +454,12 @@ export default function App() {
   }
 
   function editProduct(product) {
+    clearImagePreviews()
+
     setEditingProductId(product.id)
-    setSelectedImage(null)
-    setImagePreview('')
+    setSelectedImages([])
+    setImagePreviews([])
+    setExistingImageUrls(getOptions(product.image_urls))
 
     setProductForm({
       name: product.name || '',
@@ -437,33 +477,66 @@ export default function App() {
     setAdminTab('products')
   }
 
-  // اختيار صورة من الهاتف أو الكمبيوتر
-  function handleImageChange(e) {
-    const file = e.target.files?.[0]
+  // اختيار عدة صور من الهاتف أو الكمبيوتر
+  function handleImagesChange(e) {
+    const files = Array.from(e.target.files || [])
 
-    if (!file) return
+    if (!files.length) return
 
-    if (!file.type.startsWith('image/')) {
-      alert('يرجى اختيار ملف صورة فقط.')
+    if (files.some(file => !file.type.startsWith('image/'))) {
+      alert('يرجى اختيار صور فقط.')
       e.target.value = ''
       return
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('حجم الصورة يجب ألا يتجاوز 5 ميغابايت.')
+    if (files.some(file => file.size > 5 * 1024 * 1024)) {
+      alert('يجب ألا يتجاوز حجم كل صورة 5 ميغابايت.')
       e.target.value = ''
       return
     }
 
-    if (imagePreview.startsWith('blob:')) {
-      URL.revokeObjectURL(imagePreview)
+    const currentCount =
+      (productForm.image_url ? 1 : 0) +
+      existingImageUrls.length +
+      selectedImages.length
+
+    if (currentCount + files.length > 8) {
+      alert('الحد الأقصى هو 8 صور لكل منتج.')
+      e.target.value = ''
+      return
     }
 
-    setSelectedImage(file)
-    setImagePreview(URL.createObjectURL(file))
+    const previews = files.map(file => URL.createObjectURL(file))
+
+    setSelectedImages(previous => [...previous, ...files])
+    setImagePreviews(previous => [...previous, ...previews])
+
+    e.target.value = ''
   }
 
-  // إضافة منتج أو تعديله مع رفع الصورة
+  function removeNewImage(index) {
+    const preview = imagePreviews[index]
+
+    if (preview?.startsWith('blob:')) {
+      URL.revokeObjectURL(preview)
+    }
+
+    setSelectedImages(previous =>
+      previous.filter((_, i) => i !== index)
+    )
+
+    setImagePreviews(previous =>
+      previous.filter((_, i) => i !== index)
+    )
+  }
+
+  function removeExistingImage(index) {
+    setExistingImageUrls(previous =>
+      previous.filter((_, i) => i !== index)
+    )
+  }
+
+  // إضافة منتج أو تعديله مع رفع عدة صور
   async function saveProduct(e) {
     e.preventDefault()
 
@@ -486,16 +559,30 @@ export default function App() {
       return
     }
 
+    if (
+      (productForm.image_url ? 1 : 0) +
+      existingImageUrls.length +
+      selectedImages.length > 8
+    ) {
+      alert('الحد الأقصى هو 8 صور لكل منتج.')
+      return
+    }
+
     setProductBusy(true)
 
     try {
-      // الاحتفاظ بالصورة القديمة إذا لم يتم اختيار صورة جديدة
       let imageUrl = productForm.image_url.trim() || null
+      const uploadedUrls = []
 
-      // رفع الصورة الجديدة إلى Supabase Storage
-      if (selectedImage) {
-        const extension = selectedImage.name.split('.').pop().toLowerCase()
-        const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`
+      for (const selectedImage of selectedImages) {
+        const extension = selectedImage.name
+          .split('.')
+          .pop()
+          .toLowerCase()
+
+        const fileName =
+          `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`
+
         const filePath = `products/${fileName}`
 
         const { error: uploadError } = await supabase.storage
@@ -512,7 +599,12 @@ export default function App() {
           .from('product-images')
           .getPublicUrl(filePath)
 
-        imageUrl = publicData.publicUrl
+        uploadedUrls.push(publicData.publicUrl)
+      }
+
+      // إذا لم توجد صورة رئيسية، استخدم أول صورة مرفوعة
+      if (!imageUrl && uploadedUrls.length > 0) {
+        imageUrl = uploadedUrls.shift()
       }
 
       const payload = {
@@ -523,16 +615,33 @@ export default function App() {
         subcategory: productForm.subcategory.trim() || null,
         gender: productForm.gender,
         image_url: imageUrl,
-        sizes: productForm.sizes.split(',').map(x => x.trim()).filter(Boolean),
-        colors: productForm.colors.split(',').map(x => x.trim()).filter(Boolean),
+        image_urls: [
+          ...existingImageUrls,
+          ...uploadedUrls
+        ],
+        sizes: productForm.sizes
+          .split(',')
+          .map(x => x.trim())
+          .filter(Boolean),
+        colors: productForm.colors
+          .split(',')
+          .map(x => x.trim())
+          .filter(Boolean),
         stock,
         is_active: true,
         updated_at: new Date().toISOString()
       }
 
       const query = editingProductId
-        ? supabase.from('products').update(payload).eq('id', editingProductId).select().single()
-        : supabase.from('products').insert(payload).select().single()
+        ? supabase.from('products')
+            .update(payload)
+            .eq('id', editingProductId)
+            .select()
+            .single()
+        : supabase.from('products')
+            .insert(payload)
+            .select()
+            .single()
 
       const { data, error } = await query
 
@@ -544,7 +653,7 @@ export default function App() {
       )
 
       setProducts(previous => editingProductId
-        ? previous.map(item => item.id === data.id ? data : item).filter(item => item.is_active)
+        ? previous.map(item => item.id === data.id ? data : item)
         : [data, ...previous]
       )
 
@@ -570,7 +679,9 @@ export default function App() {
   async function deactivateProduct(product) {
     if (!isAdmin) return
 
-    if (!window.confirm(`هل تريد إخفاء المنتج «${product.name}» من المتجر؟`)) {
+    if (!window.confirm(
+      `هل تريد إخفاء المنتج «${product.name}» من المتجر؟`
+    )) {
       return
     }
 
@@ -593,7 +704,9 @@ export default function App() {
         : item
     ))
 
-    setProducts(previous => previous.filter(item => item.id !== product.id))
+    setProducts(previous =>
+      previous.filter(item => item.id !== product.id)
+    )
 
     alert('تم إخفاء المنتج من المتجر.')
   }
@@ -671,18 +784,21 @@ export default function App() {
     setOrderBusy(true)
 
     try {
-      // يتم التحقق من الأسعار والمخزون داخل قاعدة البيانات
-      const { data, error } = await supabase.rpc('monyshop_create_order', {
-        p_customer_name: customerName.trim(),
-        p_phone: phone.trim(),
-        p_address: address.trim(),
-        p_items: cart.map(item => ({
-          product_id: item.product.id,
-          quantity: item.quantity,
-          selected_size: item.selectedSize || null,
-          selected_color: item.selectedColor || null
-        }))
-      })
+      // الأسعار والمخزون يتم التحقق منهما داخل قاعدة البيانات
+      const { data, error } = await supabase.rpc(
+        'monyshop_create_order',
+        {
+          p_customer_name: customerName.trim(),
+          p_phone: phone.trim(),
+          p_address: address.trim(),
+          p_items: cart.map(item => ({
+            product_id: item.product.id,
+            quantity: item.quantity,
+            selected_size: item.selectedSize || null,
+            selected_color: item.selectedColor || null
+          }))
+        }
+      )
 
       if (error) throw error
 
@@ -704,7 +820,10 @@ export default function App() {
       )
     } catch (error) {
       console.error('Order error:', error)
-      alert('لم نتمكن من حفظ الطلب: ' + (error.message || 'حدث خطأ غير معروف'))
+      alert(
+        'لم نتمكن من حفظ الطلب: ' +
+        (error.message || 'حدث خطأ غير معروف')
+      )
     } finally {
       setOrderBusy(false)
     }
@@ -716,7 +835,11 @@ export default function App() {
       <header className="header">
         <div className="logo">MONY<span>SHOP</span></div>
 
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+        <div style={{
+          display: 'flex',
+          gap: '10px',
+          flexWrap: 'wrap'
+        }}>
           {user ? (
             <>
               <button
@@ -768,7 +891,10 @@ export default function App() {
       </header>
 
       {user && (
-        <p style={{ textAlign: 'center', color: '#c9a44c' }}>
+        <p style={{
+          textAlign: 'center',
+          color: '#c9a44c'
+        }}>
           مرحباً بك: {user.email}
         </p>
       )}
@@ -778,7 +904,9 @@ export default function App() {
           <p className="gold">WELCOME TO MONYSHOP</p>
           <h1>أناقتك تبدأ من هنا</h1>
           <p>اكتشف أحدث الملابس والأحذية والعطور</p>
-          <a href="#products" className="hero-button">تسوق الآن</a>
+          <a href="#products" className="hero-button">
+            تسوق الآن
+          </a>
         </section>
 
         <section className="categories">
@@ -817,21 +945,69 @@ export default function App() {
                 const sizes = getOptions(product.sizes)
                 const colors = getOptions(product.colors)
                 const options = selectedOptions[product.id] || {}
+                const images = getProductImages(product)
+                const activeIndex = Math.min(
+                  activeProductImages[product.id] || 0,
+                  Math.max(images.length - 1, 0)
+                )
 
                 return (
-                  <article className="product-card" key={product.id}>
-                    {product.image_url ? (
-                      <img
-                        src={product.image_url}
-                        alt={product.name}
-                        className="product-image"
-                      />
-                    ) : (
-                      <div className="product-image">🛍️</div>
-                    )}
+                  <article
+                    className="product-card"
+                    key={product.id}
+                  >
+                    {/* معرض صور المنتج */}
+                    <div>
+                      {images.length > 0 ? (
+                        <img
+                          src={images[activeIndex] || images[0]}
+                          alt={product.name}
+                          className="product-image"
+                        />
+                      ) : (
+                        <div className="product-image">🛍️</div>
+                      )}
+
+                      {images.length > 1 && (
+                        <div style={{
+                          display: 'flex',
+                          gap: '7px',
+                          overflowX: 'auto',
+                          padding: '8px'
+                        }}>
+                          {images.map((image, index) => (
+                            <img
+                              key={`${image}-${index}`}
+                              src={image}
+                              alt={`${product.name} ${index + 1}`}
+                              onClick={() =>
+                                setActiveProductImages(previous => ({
+                                  ...previous,
+                                  [product.id]: index
+                                }))
+                              }
+                              style={{
+                                width: '55px',
+                                height: '55px',
+                                minWidth: '55px',
+                                objectFit: 'cover',
+                                borderRadius: '6px',
+                                cursor: 'pointer',
+                                border: activeIndex === index
+                                  ? '2px solid #c9a44c'
+                                  : '1px solid #555'
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
 
                     <div className="product-info">
-                      <span className="gold">{product.category}</span>
+                      <span className="gold">
+                        {product.category}
+                      </span>
+
                       <h3>{product.name}</h3>
 
                       <p>
@@ -845,7 +1021,11 @@ export default function App() {
                           <select
                             value={options.size || sizes[0]}
                             onChange={e =>
-                              updateOption(product.id, 'size', e.target.value)
+                              updateOption(
+                                product.id,
+                                'size',
+                                e.target.value
+                              )
                             }
                           >
                             {sizes.map(size => (
@@ -864,7 +1044,11 @@ export default function App() {
                           <select
                             value={options.color || colors[0]}
                             onChange={e =>
-                              updateOption(product.id, 'color', e.target.value)
+                              updateOption(
+                                product.id,
+                                'color',
+                                e.target.value
+                              )
                             }
                           >
                             {colors.map(color => (
@@ -900,7 +1084,9 @@ export default function App() {
             dir="rtl"
           >
             <div style={topStyle}>
-              <h2 style={{ color: '#c9a44c' }}>🛒 سلة المشتريات</h2>
+              <h2 style={{ color: '#c9a44c' }}>
+                🛒 سلة المشتريات
+              </h2>
 
               <button
                 style={buttonStyle}
@@ -911,7 +1097,10 @@ export default function App() {
             </div>
 
             {cart.length === 0 ? (
-              <p style={{ textAlign: 'center', marginTop: '40px' }}>
+              <p style={{
+                textAlign: 'center',
+                marginTop: '40px'
+              }}>
                 السلة فارغة حالياً
               </p>
             ) : (
@@ -1005,7 +1194,9 @@ export default function App() {
             dir="rtl"
           >
             <div style={topStyle}>
-              <h2 style={{ color: '#c9a44c' }}>تسجيل الدخول</h2>
+              <h2 style={{ color: '#c9a44c' }}>
+                تسجيل الدخول
+              </h2>
 
               <button
                 style={buttonStyle}
@@ -1115,11 +1306,15 @@ export default function App() {
             )}
 
             {authError && (
-              <p style={{ color: '#ff7777' }}>{authError}</p>
+              <p style={{ color: '#ff7777' }}>
+                {authError}
+              </p>
             )}
 
             {authMessage && (
-              <p style={{ color: '#c9a44c' }}>{authMessage}</p>
+              <p style={{ color: '#c9a44c' }}>
+                {authMessage}
+              </p>
             )}
 
             <button
@@ -1225,14 +1420,20 @@ export default function App() {
                 )}
 
                 {adminError && (
-                  <p style={{ color: '#ff7777' }}>{adminError}</p>
-                )}
-
-                {!adminBusy && !adminError && adminOrders.length === 0 && (
-                  <p style={{ textAlign: 'center', marginTop: '35px' }}>
-                    لا توجد طلبات حتى الآن.
+                  <p style={{ color: '#ff7777' }}>
+                    {adminError}
                   </p>
                 )}
+
+                {!adminBusy && !adminError &&
+                  adminOrders.length === 0 && (
+                    <p style={{
+                      textAlign: 'center',
+                      marginTop: '35px'
+                    }}>
+                      لا توجد طلبات حتى الآن.
+                    </p>
+                  )}
 
                 <div style={{
                   display: 'grid',
@@ -1259,7 +1460,9 @@ export default function App() {
                         </strong>
                       </div>
 
-                      <p><strong>الزبون:</strong> {order.customer_name}</p>
+                      <p>
+                        <strong>الزبون:</strong> {order.customer_name}
+                      </p>
 
                       <p>
                         <strong>الهاتف:</strong>{' '}
@@ -1271,7 +1474,9 @@ export default function App() {
                         </a>
                       </p>
 
-                      <p><strong>العنوان:</strong> {order.address}</p>
+                      <p>
+                        <strong>العنوان:</strong> {order.address}
+                      </p>
 
                       <p>
                         <strong>تاريخ الطلب:</strong>{' '}
@@ -1290,7 +1495,9 @@ export default function App() {
                         </strong>
 
                         {order.items.length === 0 ? (
-                          <p>لا توجد تفاصيل للمنتجات في هذا الطلب.</p>
+                          <p>
+                            لا توجد تفاصيل للمنتجات في هذا الطلب.
+                          </p>
                         ) : (
                           order.items.map(item => (
                             <div
@@ -1360,7 +1567,9 @@ export default function App() {
             {adminTab === 'products' && (
               <div style={{ marginTop: '20px' }}>
                 <h3 style={{ color: '#c9a44c' }}>
-                  {editingProductId ? 'تعديل المنتج' : 'إضافة منتج جديد'}
+                  {editingProductId
+                    ? 'تعديل المنتج'
+                    : 'إضافة منتج جديد'}
                 </h3>
 
                 <form
@@ -1477,7 +1686,7 @@ export default function App() {
                     }
                   />
 
-                  {/* اختيار صورة المنتج من الجهاز */}
+                  {/* اختيار عدة صور للمنتج */}
                   <div style={{
                     gridColumn: '1 / -1',
                     margin: '10px 0'
@@ -1487,13 +1696,14 @@ export default function App() {
                       marginBottom: '10px',
                       color: '#c9a44c'
                     }}>
-                      صورة المنتج من الهاتف أو الكمبيوتر
+                      صور المنتج من الهاتف أو الكمبيوتر
                     </label>
 
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={handleImageChange}
+                      multiple
+                      onChange={handleImagesChange}
                       style={{
                         ...inputStyle,
                         background: '#292929',
@@ -1501,27 +1711,75 @@ export default function App() {
                       }}
                     />
 
-                    {(imagePreview || productForm.image_url) && (
-                      <div style={{ marginTop: '12px' }}>
-                        <p>معاينة الصورة:</p>
+                    <p style={{ color: '#bbb' }}>
+                      اختر عدة صور دفعة واحدة. الحد الأقصى 8 صور لكل منتج،
+                      وحجم كل صورة 5 ميغابايت كحد أقصى.
+                    </p>
 
-                        <img
-                          src={imagePreview || productForm.image_url}
-                          alt="معاينة المنتج"
-                          style={{
-                            width: '160px',
-                            height: '160px',
-                            objectFit: 'cover',
-                            borderRadius: '10px',
-                            border: '2px solid #c9a44c'
-                          }}
-                        />
-                      </div>
-                    )}
+                    <div style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '10px',
+                      marginTop: '12px'
+                    }}>
+                      {productForm.image_url && (
+                        <div style={{ textAlign: 'center' }}>
+                          <img
+                            src={productForm.image_url}
+                            alt="الصورة الرئيسية"
+                            style={previewImageStyle}
+                          />
+                          <small style={{
+                            display: 'block',
+                            color: '#c9a44c'
+                          }}>
+                            الصورة الرئيسية
+                          </small>
+                        </div>
+                      )}
 
-                    <small style={{ color: '#bbb' }}>
-                      اختر صورة JPG أو PNG أو WEBP بحجم أقصى 5 ميغابايت.
-                    </small>
+                      {existingImageUrls.map((image, index) => (
+                        <div
+                          key={`${image}-${index}`}
+                          style={{ textAlign: 'center' }}
+                        >
+                          <img
+                            src={image}
+                            alt={`صورة إضافية ${index + 1}`}
+                            style={previewImageStyle}
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => removeExistingImage(index)}
+                            style={removeImageButtonStyle}
+                          >
+                            حذف الصورة
+                          </button>
+                        </div>
+                      ))}
+
+                      {imagePreviews.map((image, index) => (
+                        <div
+                          key={`${image}-${index}`}
+                          style={{ textAlign: 'center' }}
+                        >
+                          <img
+                            src={image}
+                            alt={`صورة جديدة ${index + 1}`}
+                            style={previewImageStyle}
+                          />
+
+                          <button
+                            type="button"
+                            onClick={() => removeNewImage(index)}
+                            style={removeImageButtonStyle}
+                          >
+                            إزالة
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
                   <textarea
@@ -1589,7 +1847,10 @@ export default function App() {
                   <p>لا توجد منتجات.</p>
                 )}
 
-                <div style={{ display: 'grid', gap: '12px' }}>
+                <div style={{
+                  display: 'grid',
+                  gap: '12px'
+                }}>
                   {adminProducts.map(product => (
                     <article
                       key={product.id}
@@ -1608,19 +1869,27 @@ export default function App() {
                         </strong>
                       </div>
 
-                      {product.image_url && (
-                        <img
-                          src={product.image_url}
-                          alt={product.name}
-                          style={{
-                            width: '90px',
-                            height: '90px',
-                            objectFit: 'cover',
-                            borderRadius: '8px',
-                            marginTop: '10px'
-                          }}
-                        />
-                      )}
+                      {/* صور المنتج في لوحة الإدارة */}
+                      <div style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                        marginTop: '10px'
+                      }}>
+                        {getProductImages(product).map((image, index) => (
+                          <img
+                            key={`${image}-${index}`}
+                            src={image}
+                            alt={`${product.name} ${index + 1}`}
+                            style={{
+                              width: '75px',
+                              height: '75px',
+                              objectFit: 'cover',
+                              borderRadius: '8px'
+                            }}
+                          />
+                        ))}
+                      </div>
 
                       <p>
                         القسم: {product.category || '—'}
@@ -1629,9 +1898,13 @@ export default function App() {
                       </p>
 
                       <p style={{
-                        color: product.is_active ? '#8bd49b' : '#ff9999'
+                        color: product.is_active
+                          ? '#8bd49b'
+                          : '#ff9999'
                       }}>
-                        {product.is_active ? 'ظاهر في المتجر' : 'مخفي'}
+                        {product.is_active
+                          ? 'ظاهر في المتجر'
+                          : 'مخفي'}
                       </p>
 
                       <div style={{
@@ -1862,4 +2135,24 @@ const productFormGridStyle = {
   gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
   gap: '8px',
   alignItems: 'start'
+}
+
+const previewImageStyle = {
+  width: '100px',
+  height: '100px',
+  objectFit: 'cover',
+  borderRadius: '8px',
+  border: '2px solid #c9a44c'
+}
+
+const removeImageButtonStyle = {
+  display: 'block',
+  width: '100%',
+  marginTop: '5px',
+  padding: '5px',
+  background: '#a83232',
+  color: '#fff',
+  border: 'none',
+  borderRadius: '5px',
+  cursor: 'pointer'
 }
