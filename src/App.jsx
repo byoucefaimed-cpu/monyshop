@@ -1,7 +1,8 @@
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 
+// تحويل المقاسات والألوان إلى مصفوفة
 function getOptions(value) {
   if (!value) return []
   if (Array.isArray(value)) return value
@@ -21,12 +22,49 @@ function getOptions(value) {
   return []
 }
 
+// إصلاح رابط الصورة سواء كان رابطاً كاملاً أو مساراً داخل Supabase
+function normalizeImageUrl(value) {
+  if (!value || typeof value !== 'string') return ''
+
+  const image = value.trim()
+
+  if (
+    image.startsWith('https://') ||
+    image.startsWith('http://') ||
+    image.startsWith('data:') ||
+    image.startsWith('blob:')
+  ) {
+    return image
+  }
+
+  if (image.startsWith('/')) {
+    return image
+  }
+
+  // صور الموقع الموجودة في public/images
+  if (image.startsWith('images/')) {
+    return `/${image}`
+  }
+
+  // مسارات صور Supabase Storage
+  const filePath = image
+    .replace(/^product-images\//, '')
+    .replace(/^\/+/, '')
+
+  const { data } = supabase.storage
+    .from('product-images')
+    .getPublicUrl(filePath)
+
+  return data?.publicUrl || ''
+}
+
+// الحصول على صور المنتج بعد إصلاح روابطها
 function getProductImages(product) {
   if (!product) return []
 
   return [...new Set([
-    product.image_url,
-    ...getOptions(product.image_urls)
+    normalizeImageUrl(product.image_url),
+    ...getOptions(product.image_urls).map(normalizeImageUrl)
   ].filter(Boolean))]
 }
 
@@ -82,6 +120,9 @@ export default function App() {
   const [imagePreviews, setImagePreviews] = useState([])
   const [existingImageUrls, setExistingImageUrls] = useState([])
   const [activeProductImages, setActiveProductImages] = useState({})
+
+  // الاحتفاظ بروابط المعاينة المؤقتة حتى لا يتم حذفها مبكراً
+  const previewUrlsRef = useRef([])
 
   const [productForm, setProductForm] = useState({
     name: '',
@@ -157,14 +198,16 @@ export default function App() {
     }
   }, [showCart, showLogin, showCheckout, showAdmin])
 
-  // تحرير روابط المعاينة المؤقتة عند مغادرة الصفحة
+  // تحرير جميع المعاينات عند مغادرة الصفحة فقط
   useEffect(() => {
     return () => {
-      imagePreviews.forEach(url => {
-        if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+      previewUrlsRef.current.forEach(url => {
+        URL.revokeObjectURL(url)
       })
+
+      previewUrlsRef.current = []
     }
-  }, [imagePreviews])
+  }, [])
 
   const filteredProducts = category === 'الكل'
     ? products
@@ -425,10 +468,13 @@ export default function App() {
     setProductBusy(false)
   }
 
+  // تحرير المعاينات الحالية
   function clearImagePreviews() {
-    imagePreviews.forEach(url => {
-      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+    previewUrlsRef.current.forEach(url => {
+      URL.revokeObjectURL(url)
     })
+
+    previewUrlsRef.current = []
   }
 
   function resetProductForm() {
@@ -459,7 +505,12 @@ export default function App() {
     setEditingProductId(product.id)
     setSelectedImages([])
     setImagePreviews([])
-    setExistingImageUrls(getOptions(product.image_urls))
+
+    setExistingImageUrls(
+      getOptions(product.image_urls)
+        .map(normalizeImageUrl)
+        .filter(Boolean)
+    )
 
     setProductForm({
       name: product.name || '',
@@ -468,7 +519,7 @@ export default function App() {
       category: product.category || '',
       subcategory: product.subcategory || '',
       gender: product.gender || 'رجالي',
-      image_url: product.image_url || '',
+      image_url: normalizeImageUrl(product.image_url),
       sizes: getOptions(product.sizes).join(', '),
       colors: getOptions(product.colors).join(', '),
       stock: String(product.stock ?? 0)
@@ -508,6 +559,12 @@ export default function App() {
 
     const previews = files.map(file => URL.createObjectURL(file))
 
+    // حفظ الروابط حتى لا يتم تحريرها عند تحديث الحالة
+    previewUrlsRef.current = [
+      ...previewUrlsRef.current,
+      ...previews
+    ]
+
     setSelectedImages(previous => [...previous, ...files])
     setImagePreviews(previous => [...previous, ...previews])
 
@@ -519,6 +576,9 @@ export default function App() {
 
     if (preview?.startsWith('blob:')) {
       URL.revokeObjectURL(preview)
+
+      previewUrlsRef.current =
+        previewUrlsRef.current.filter(url => url !== preview)
     }
 
     setSelectedImages(previous =>
@@ -571,14 +631,13 @@ export default function App() {
     setProductBusy(true)
 
     try {
-      let imageUrl = productForm.image_url.trim() || null
+      let imageUrl = normalizeImageUrl(productForm.image_url) || null
       const uploadedUrls = []
 
       for (const selectedImage of selectedImages) {
-        const extension = selectedImage.name
-          .split('.')
-          .pop()
-          .toLowerCase()
+        const extension = (
+          selectedImage.name.split('.').pop() || 'jpg'
+        ).toLowerCase()
 
         const fileName =
           `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`
@@ -598,6 +657,10 @@ export default function App() {
         const { data: publicData } = supabase.storage
           .from('product-images')
           .getPublicUrl(filePath)
+
+        if (!publicData?.publicUrl) {
+          throw new Error('تعذر الحصول على رابط الصورة المرفوعة.')
+        }
 
         uploadedUrls.push(publicData.publicUrl)
       }
@@ -834,10 +897,13 @@ export default function App() {
 
       <header className="header">
         <img
-  src="/images/logo.png"
-  alt="MONYSHOP"
-  className="logo-image"
-/>
+          src="/images/logo.png"
+          alt="MONYSHOP"
+          className="logo-image"
+          onError={e => {
+            e.currentTarget.style.display = 'none'
+          }}
+        />
 
         <div style={{
           display: 'flex',
@@ -960,16 +1026,21 @@ export default function App() {
                     className="product-card"
                     key={product.id}
                   >
-                    {/* معرض صور المنتج */}
                     <div>
                       {images.length > 0 ? (
                         <img
                           src={images[activeIndex] || images[0]}
                           alt={product.name}
                           className="product-image"
+                          loading="lazy"
+                          onError={e => {
+                            e.currentTarget.style.display = 'none'
+                          }}
                         />
                       ) : (
-                        <div className="product-image">🛍️</div>
+                        <div className="product-image">
+                          🛍️
+                        </div>
                       )}
 
                       {images.length > 1 && (
@@ -984,6 +1055,10 @@ export default function App() {
                               key={`${image}-${index}`}
                               src={image}
                               alt={`${product.name} ${index + 1}`}
+                              loading="lazy"
+                              onError={e => {
+                                e.currentTarget.style.display = 'none'
+                              }}
                               onClick={() =>
                                 setActiveProductImages(previous => ({
                                   ...previous,
@@ -1732,6 +1807,9 @@ export default function App() {
                             src={productForm.image_url}
                             alt="الصورة الرئيسية"
                             style={previewImageStyle}
+                            onError={e => {
+                              e.currentTarget.style.display = 'none'
+                            }}
                           />
                           <small style={{
                             display: 'block',
@@ -1751,6 +1829,9 @@ export default function App() {
                             src={image}
                             alt={`صورة إضافية ${index + 1}`}
                             style={previewImageStyle}
+                            onError={e => {
+                              e.currentTarget.style.display = 'none'
+                            }}
                           />
 
                           <button
@@ -1885,6 +1966,10 @@ export default function App() {
                             key={`${image}-${index}`}
                             src={image}
                             alt={`${product.name} ${index + 1}`}
+                            loading="lazy"
+                            onError={e => {
+                              e.currentTarget.style.display = 'none'
+                            }}
                             style={{
                               width: '75px',
                               height: '75px',
@@ -2036,10 +2121,13 @@ export default function App() {
 
       <footer>
         <img
-  src="/images/logo.png"
-  alt="MONYSHOP"
-  className="logo-image"
-/>
+          src="/images/logo.png"
+          alt="MONYSHOP"
+          className="logo-image"
+          onError={e => {
+            e.currentTarget.style.display = 'none'
+          }}
+        />
         <p>كل الأناقة في مكان واحد</p>
         <small>© 2026 MONYSHOP - جميع الحقوق محفوظة</small>
       </footer>
