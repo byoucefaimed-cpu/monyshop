@@ -7,13 +7,15 @@
   background: #f8f6f1;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --gold: #b58a48;
-  --gold-light: #d8bb83;
-  --ink: #171714;
+
+  --gold: #bd9658;
+  --gold-light: #e0c38e;
+  --ink: #151512;
   --cream: #f8f6f1;
   --white: #ffffff;
   --muted: #827e75;
   --border: #e8e2d7;
+  --shadow: 0 12px 35px rgba(0,0,0,.08);
 }
 
 * {
@@ -31,6 +33,7 @@ body {
   background: var(--cream);
   color: var(--ink);
   min-width: 320px;
+  overflow-x: hidden;
 }
 
 button, input, select, textarea, a {
@@ -38,6 +41,7 @@ button, input, select, textarea, a {
 }
 
 button {
+  cursor: pointer;
   transition: all .25s ease;
 }
 
@@ -54,27 +58,39 @@ button:disabled {
 /* HEADER */
 
 .header {
-  min-height: 82px;
-  padding: 14px 7%;
+  min-height: 85px;
+  padding: 12px 6%;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 18px;
-  background: rgba(255,255,255,.96);
+  background: rgba(255,255,255,.97);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
   z-index: 1000;
-  box-shadow: 0 5px 25px rgba(0,0,0,.035);
+  box-shadow: 0 5px 25px rgba(0,0,0,.05);
+  backdrop-filter: blur(15px);
+}
+
+.header-logo {
+  display: flex;
+  align-items: center;
+}
+
+.logo-image {
+  display: block;
+  width: 165px;
+  height: 65px;
+  object-fit: contain;
 }
 
 .logo {
   font-family: 'Playfair Display', serif;
-  font-size: 31px;
+  font-size: 32px;
   font-weight: 800;
-  letter-spacing: 1.5px;
+  letter-spacing: 2px;
   color: var(--ink);
-  white-space: nowrap;
 }
 
 .logo span,
@@ -85,15 +101,14 @@ button:disabled {
 .header button,
 .cart {
   border-radius: 30px !important;
-  padding: 10px 18px !important;
+  padding: 11px 19px !important;
   font-size: 13px;
-  font-weight: 700;
-  transition: .25s;
+  font-weight: 800;
 }
 
 .header button:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 15px rgba(181,138,72,.2);
+  box-shadow: 0 7px 18px rgba(189,150,88,.2);
 }
 
 .cart {
@@ -105,7 +120,7 @@ button:disabled {
 /* HERO */
 
 .hero {
-  min-height: 540px;
+  min-height: 590px;
   padding: 110px 20px 90px;
   text-align: center;
   position: relative;
@@ -114,10 +129,14 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+
   background:
-    radial-gradient(ellipse at 15% 20%, rgba(181,138,72,.15), transparent 35%),
-    radial-gradient(ellipse at 85% 80%, rgba(181,138,72,.12), transparent 35%),
-    linear-gradient(120deg, #1a1916, #29251e 50%, #141411);
+    linear-gradient(
+      rgba(0,0,0,.48),
+      rgba(0,0,0,.68)
+    ),
+    url("/images/background.png") center center / cover no-repeat;
+
   color: white;
 }
 
@@ -127,7 +146,7 @@ button:disabled {
   font-family: 'Playfair Display', serif;
   font-size: clamp(90px, 19vw, 230px);
   font-weight: 800;
-  color: rgba(255,255,255,.035);
+  color: rgba(255,255,255,.045);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -140,7 +159,7 @@ button:disabled {
 .hero .gold {
   letter-spacing: 5px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 800;
   color: var(--gold-light);
 }
 
@@ -154,21 +173,20 @@ button:disabled {
 
 .hero p {
   margin-bottom: 17px;
-  color: #ded9cf;
+  color: #eee8dd;
   font-size: 17px;
 }
 
 .hero-button {
   display: inline-block;
   margin-top: 20px;
-  padding: 14px 42px;
+  padding: 15px 45px;
   background: var(--gold);
   color: white;
   border: 1px solid var(--gold);
-  border-radius: 3px;
+  border-radius: 4px;
   text-decoration: none;
-  font-weight: 800;
-  letter-spacing: .5px;
+  font-weight: 900;
   transition: .3s;
 }
 
@@ -182,17 +200,17 @@ button:disabled {
 
 .categories,
 .products {
-  padding: 65px 7%;
+  padding: 75px 7%;
 }
 
 .categories {
-  background: #fff;
+  background: white;
   text-align: center;
 }
 
 .categories h2,
 .products h2 {
-  margin-bottom: 30px;
+  margin-bottom: 35px;
   color: var(--ink);
   font-size: 30px;
   font-weight: 900;
@@ -203,7 +221,7 @@ button:disabled {
 .products h2::after {
   content: '';
   display: block;
-  width: 55px;
+  width: 60px;
   height: 3px;
   background: var(--gold);
   margin: 13px auto 0;
@@ -217,18 +235,18 @@ button:disabled {
 .category-list {
   display: flex;
   justify-content: center;
-  gap: 12px;
+  gap: 13px;
   flex-wrap: wrap;
 }
 
 .category-list button {
-  padding: 10px 26px;
+  padding: 11px 27px;
   border: 1px solid #ded6c9;
   border-radius: 30px;
   background: transparent;
   color: #4e4941;
   cursor: pointer;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 14px;
 }
 
@@ -249,7 +267,7 @@ button:disabled {
 .product-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
-  gap: 25px;
+  gap: 27px;
   align-items: start;
 }
 
@@ -257,7 +275,7 @@ button:disabled {
   overflow: hidden;
   background: white;
   border: 1px solid #eee9df;
-  border-radius: 5px;
+  border-radius: 9px;
   box-shadow: 0 5px 22px rgba(32,27,18,.045);
   transition: transform .35s, box-shadow .35s;
 }
@@ -303,7 +321,7 @@ button:disabled {
 .product-info h3 {
   margin: 10px 0;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 900;
   color: var(--ink);
 }
 
@@ -324,27 +342,27 @@ button:disabled {
 
 .product-option label {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 800;
   color: #655e53;
 }
 
 .product-option select {
   min-width: 90px;
-  padding: 8px;
+  padding: 9px;
   border: 1px solid var(--border);
   background: #faf9f6;
   color: var(--ink);
-  border-radius: 3px;
+  border-radius: 5px;
 }
 
 .product-info button {
   width: 100%;
   padding: 13px;
   border: 1px solid var(--ink);
-  border-radius: 3px;
+  border-radius: 5px;
   background: var(--ink);
   color: white;
-  font-weight: 800;
+  font-weight: 900;
   cursor: pointer;
 }
 
@@ -356,15 +374,19 @@ button:disabled {
 /* FOOTER */
 
 footer {
-  padding: 55px 15px;
+  padding: 60px 15px;
   text-align: center;
-  background: #171714;
+  background: #151512;
   color: white;
   border-top: 3px solid var(--gold);
 }
 
 footer .logo {
   color: white;
+}
+
+footer .logo-image {
+  margin: 0 auto 15px;
 }
 
 footer p {
@@ -404,6 +426,11 @@ footer small {
     justify-content: center;
   }
 
+  .logo-image {
+    width: 125px;
+    height: 55px;
+  }
+
   .logo {
     font-size: 27px;
   }
@@ -414,7 +441,7 @@ footer small {
   }
 
   .hero {
-    min-height: 420px;
+    min-height: 430px;
     padding: 75px 15px;
   }
 
@@ -428,7 +455,7 @@ footer small {
 
   .categories,
   .products {
-    padding: 42px 5%;
+    padding: 45px 5%;
   }
 
   .categories h2,
@@ -489,35 +516,62 @@ textarea:focus-visible {
   outline-offset: 3px;
 }
 
-/* MONYSHOP LOGO */
+/* MONYSHOP FINAL DESIGN IMPROVEMENTS */
 
-.logo-image {
-  display: block;
-  width: 150px;
-  height: 65px;
-  object-fit: contain;
+.app {
+  min-height: 100vh;
+  background: #f8f6f1;
 }
 
-footer .logo-image {
-  margin: 0 auto 15px;
+.header {
+  width: 100%;
 }
 
-/* MONYSHOP BACKGROUND */
+.header-logo img {
+  max-width: 100%;
+}
 
 .hero {
-  background:
-    linear-gradient(
-      rgba(0, 0, 0, 0.40),
-      rgba(0, 0, 0, 0.60)
-    ),
-    url("/images/background.png") center center / cover no-repeat;
+  background-attachment: scroll;
 }
 
-/* MOBILE */
+.hero h1 {
+  font-family: 'Cairo', sans-serif;
+  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.45);
+}
 
-@media (max-width: 600px) {
-  .logo-image {
-    width: 110px;
-    height: 55px;
+.categories {
+  border-bottom: 1px solid #e8e2d7;
+}
+
+.products {
+  min-height: 400px;
+}
+
+.product-card {
+  text-align: right;
+}
+
+.product-image {
+  display: block;
+}
+
+.product-info button,
+.hero-button {
+  letter-spacing: .3px;
+}
+
+footer {
+  margin-top: 30px;
+}
+
+@media (max-width: 700px) {
+  .header {
+    position: relative;
+  }
+
+  .hero {
+    background-position: center;
+    min-height: 430px;
   }
 }
