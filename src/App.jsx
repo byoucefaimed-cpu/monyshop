@@ -113,6 +113,7 @@ export default function App() {
   const [showAdmin, setShowAdmin] = useState(false)
   const [adminOrders, setAdminOrders] = useState([])
   const [adminBusy, setAdminBusy] = useState(false)
+  const [deletingOrderId, setDeletingOrderId] = useState(null)
   const [adminError, setAdminError] = useState('')
   const [adminTab, setAdminTab] = useState('orders')
   const [adminProducts, setAdminProducts] = useState([])
@@ -849,6 +850,50 @@ export default function App() {
           : order
       )
     )
+  }
+
+  // حذف الطلب وتفاصيله من لوحة الإدارة
+  async function deleteAdminOrder(order) {
+    if (!isAdmin) {
+      alert('ليس لديك صلاحية حذف الطلبات.')
+      return
+    }
+
+    const confirmed = window.confirm(
+      `هل أنت متأكد من حذف الطلب رقم ${order.id}؟ لا يمكن التراجع عن هذا الإجراء.`
+    )
+
+    if (!confirmed) return
+
+    setDeletingOrderId(order.id)
+
+    try {
+      // حذف تفاصيل الطلب أولاً حتى لا تبقى سجلات مرتبطة به
+      const { error: itemsError } = await supabase
+        .from('order_items')
+        .delete()
+        .eq('order_id', order.id)
+
+      if (itemsError) throw itemsError
+
+      const { error: orderError } = await supabase
+        .from('orders')
+        .delete()
+        .eq('id', order.id)
+
+      if (orderError) throw orderError
+
+      setAdminOrders(previous =>
+        previous.filter(item => item.id !== order.id)
+      )
+
+      alert('تم حذف الطلب بنجاح.')
+    } catch (error) {
+      console.error('Delete order error:', error)
+      alert('تعذر حذف الطلب: ' + (error.message || 'حدث خطأ غير معروف'))
+    } finally {
+      setDeletingOrderId(null)
+    }
   }
 
   // تسجيل الخروج
@@ -1735,6 +1780,21 @@ export default function App() {
                             </option>
                           ))}
                         </select>
+
+                        <button
+                          type="button"
+                          disabled={deletingOrderId === order.id}
+                          onClick={() => deleteAdminOrder(order)}
+                          style={{
+                            ...buttonStyle,
+                            background: '#a83232',
+                            color: '#fff',
+                            opacity: deletingOrderId === order.id ? 0.6 : 1,
+                            cursor: deletingOrderId === order.id ? 'wait' : 'pointer'
+                          }}
+                        >
+                          {deletingOrderId === order.id ? 'جاري الحذف...' : 'حذف الطلب'}
+                        </button>
                       </div>
                     </article>
                   ))}
@@ -2357,3 +2417,4 @@ const removeImageButtonStyle = {
   borderRadius: '5px',
   cursor: 'pointer'
 }
+
